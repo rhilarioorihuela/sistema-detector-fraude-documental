@@ -59,7 +59,7 @@ def _histograma(norm: np.ndarray) -> bytes:
     top = max(1, max(int(x.max()) for x in cuentas))
     cv2.line(img, (m, H - m), (W - 10, H - m), (90, 90, 90), 1)
     cv2.line(img, (m, 10), (m, H - m), (90, 90, 90), 1)
-    for c, color in zip(range(3), ((46, 38, 194), (87, 122, 61), (138, 93, 47))):  # BGR de R, G, B
+    for c, color in enumerate(((46, 38, 194), (87, 122, 61), (138, 93, 47))):  # BGR de R, G, B
         pts = [(int(m + (W - 10 - m) * (i + 0.5) / bins), int(H - m - (H - m - 12) * cuentas[c][i] / top)) for i in range(bins)]
         cv2.polylines(img, [np.array(pts, np.int32)], False, color, 2, cv2.LINE_AA)
     for v in (-2, -1, 0, 1, 2):

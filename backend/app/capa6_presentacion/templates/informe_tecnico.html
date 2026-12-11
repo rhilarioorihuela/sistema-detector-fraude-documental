@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe de auditoría técnica {{ t.codigo }} · ForenseDOC</title>
+{% include "_estilo_informe.html" %}
+</head>
+<body>
+{% macro barra(t) -%}
+<div class="barra"><div class="pista"></div>
+  <div class="relleno" style="width:{{ (100 * t.score)|round(1) }}%;background:{{ t.color }}">Documento {{ t.score_txt }}</div>
+  <div class="umbral" style="left:{{ (100 * t.umbral)|round(1) }}%"><span>Umbral {{ t.umbral_txt }}</span></div>
+  <div class="esc"><span>0 %</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div></div>
+{%- endmacro %}
+<main class="hoja">
+  <div class="banda"><b>ForenseDOC</b><span>Informe de auditoría técnica · {{ t.institucion }}</span><span class="cod">{{ t.codigo }}</span></div>
+  <div class="cuerpo">
+    <div class="cab">
+      <div><small>INFORME DE AUDITORÍA TÉCNICA</small><h1>Revisión del comprobante {{ t.codigo }}</h1>
+        <p>{{ t.a.tipo_documento }} · {{ t.a.nombre_archivo }} · recibido {{ fecha(t.a.creado) }} · informe emitido {{ t.emitido }}</p></div>
+      <div class="sello" style="--c:{{ t.color }}"><b>{{ t.termino }}</b><code>{{ t.decision|replace('_', ' ') }}</code>
+        <small>DECISIÓN PRELIMINAR · LA FINAL ES HUMANA</small></div>
+    </div>
+    {% if t.kpis %}<div class="kpis" style="grid-template-columns:repeat({{ t.kpis|length }},1fr)">
+      {% for e, v in t.kpis %}<div><b>{{ v }}</b><small>{{ e }}</small></div>{% endfor %}</div>{{ barra(t) }}{% endif %}
+    <div class="resumen" style="--c:{{ t.color }}"><b>Resumen para el revisor.</b> {{ t.lectura_revisor or t.resumen }}</div>
+    {% if t.aviso_pendiente and t.res %}<p class="nota" style="color:#b4361f"><b>{{ t.aviso_pendiente }}</b></p>{% endif %}
+    {% set pre = "" %}
+    {% include "_tecnico.html" %}
+    <div class="pie"><span>Las regiones señaladas son sospechas para revisión, no prueba de fraude. La decisión final es humana.</span>
+      <span>ForenseDOC · {{ t.codigo }}</span></div>
+  </div>
+</main>
+</body>
+</html>

@@ -47,6 +47,11 @@ def _datos(a: Analisis):
 
 
 def html(a: Analisis) -> str:
+    from . import informe_tecnico as it
+    return it.html(it.contexto(a, []))
+
+
+def html_v24(a: Analisis) -> str:
     r, i, ev = _datos(a)
     img = {}
     for p in ev.iterdir():
@@ -85,8 +90,11 @@ def html_reclamo(r, d: dict) -> str:
         p = ev / nombre
         if p.is_file():
             img[nombre] = f"data:{'image/png' if p.suffix == '.png' else 'image/jpeg'};base64," + base64.b64encode(p.read_bytes()).decode()
+    from . import informe_tecnico as it
+    tt = it.contexto(r.analisis, [], canal=r.canal, sujeto=f"La boleta del reclamo {r.codigo}") \
+        if r.analisis.estado in ("COMPLETADO", "ERROR") else None
     return _env.get_template("reporte_reclamo.html").render(
-        **ctx, img=img, fmt=_fmt, fecha=_fecha, dictamenes=DICTAMENES, institucion=INSTITUCION,
+        **ctx, t=tt, css_anexo=it.css_con_ambito() if tt else "", img={**img, **(it.imagenes_html(tt) if tt else {})}, fmt=_fmt, fecha=_fecha, dictamenes=DICTAMENES, institucion=INSTITUCION,
         emitido=_fecha(datetime.now(ZoneInfo(ZONA_HORARIA))))
 
 
@@ -320,6 +328,15 @@ def pdf_reclamo(r, d: dict) -> bytes:
     E.append(Spacer(1, 6))
     E.append(tabla_kv([("SHA-256 del comprobante", a.sha256_original)] +
                       ([("Versión del modelo", f"{res['model_version']} · {res['dispositivo']} · {res['tiempo_ms']} ms")] if res else [])))
+    # anexo: el informe de auditoría técnica completo del comprobante (secciones A1-A7)
+    if a.estado in ("COMPLETADO", "ERROR"):
+        from reportlab.platypus import PageBreak
+
+        from . import informe_tecnico as it
+        tt = it.contexto(a, [], canal=r.canal, sujeto=f"La boleta del reclamo {r.codigo}")
+        E += [PageBreak(), Paragraph("Anexo · Auditoría técnica del comprobante", s["t"]),
+              Paragraph(f"{_esc(a.codigo)} · {_esc(a.nombre_archivo)}", s["sub"])]
+        E += it.secciones(tt, it.estilos(), ancho, pre="A")
     doc.build(E, onFirstPage=pie, onLaterPages=pie)
     return buf.getvalue()
 
@@ -354,6 +371,11 @@ def _esc(t) -> str:
 
 
 def pdf(a: Analisis) -> bytes:
+    from . import informe_tecnico as it
+    return it.pdf(it.contexto(a, []))
+
+
+def pdf_v24(a: Analisis) -> bytes:
     r, i, ev = _datos(a)
     s = _estilos()
     buf = io.BytesIO()

@@ -1,0 +1,91 @@
+{# Secciones 1-7 del informe de auditoría técnica. Variables: t (contexto), img (data URI por archivo), pre (prefijo). #}
+{% set ns = namespace(f=0) %}
+{% macro figuras(lista, alto, extra=None) -%}
+<div class="figs" style="grid-template-columns:repeat({{ lista|length + (1 if extra else 0) }},1fr)">
+  {% for path, ley in lista %}{% set ns.f = ns.f + 1 %}
+  <figure><img src="{{ img[path.name] }}" alt="{{ ley }}" style="max-height:{{ alto }}mm"><figcaption><b>F-{{ '%02d' % ns.f }}</b> {{ ley }}</figcaption></figure>
+  {% endfor %}
+  {% if extra %}{% set ns.f = ns.f + 1 %}<figure>{{ extra|safe }}<figcaption><b>F-{{ '%02d' % ns.f }}</b> Tabla de cuantización QT 8×8</figcaption></figure>{% endif %}
+</div>
+{%- endmacro %}
+{% macro kv(filas, cols=2) -%}
+<table class="kv c{{ cols }}">
+  {% set ns2 = namespace(abierta=0) %}
+  {% for f in filas %}
+    {% if f|length > 2 and f[2] %}
+      {% if ns2.abierta %}<td></td><td></td></tr>{% set ns2.abierta = 0 %}{% endif %}
+      <tr><th>{{ f[0] }}</th><td colspan="{{ 2 * cols - 1 }}" class="{{ 'mono' if 'SHA' in f[0] else '' }}">{{ f[1] }}</td></tr>
+    {% else %}
+      {% if not ns2.abierta %}<tr>{% endif %}<th>{{ f[0] }}</th><td>{{ f[1] }}</td>
+      {% set ns2.abierta = ns2.abierta + 1 %}
+      {% if ns2.abierta == cols %}</tr>{% set ns2.abierta = 0 %}{% endif %}
+    {% endif %}
+  {% endfor %}
+  {% if ns2.abierta %}<th></th><td></td></tr>{% endif %}
+</table>
+{%- endmacro %}
+
+<section><h2><span>{{ pre }}1</span> Proceso de análisis</h2>
+<table class="dat"><thead><tr><th>Etapa</th><th>Qué se hizo y qué resultó</th><th>Tiempo</th><th>Estado</th></tr></thead><tbody>
+{% for p in t.pasos %}<tr><td><b><i class="pt" style="background:{{ p.color }}"></i>{{ p.n }}. {{ p.titulo }}</b><small>{{ p.modulo }}</small></td>
+<td>{{ p.detalle }}</td><td class="nw">{{ p.ms }}</td><td class="nw" style="color:{{ p.color }}"><b>{{ p.estado }}</b></td></tr>{% endfor %}
+</tbody></table></section>
+
+<section><h2><span>{{ pre }}2</span> Identificación y cadena de custodia</h2>{{ kv(t.custodia) }}</section>
+
+{% if t.res %}
+<section><h2><span>{{ pre }}3</span> Análisis forense (Capa 4)</h2>
+{% if pre %}{{ barra(t) }}{% endif %}
+{{ figuras(t.figs_forense, 92) }}
+{% if t.recortes %}<h3>Ampliación de las zonas</h3>{{ figuras(t.recortes, 30) }}{% endif %}
+{% if t.zonas %}<h3>Zonas localizadas</h3>
+<table class="dat"><thead><tr><th>Zona</th><th>Ubicación x, y · w×h</th><th>Área</th><th>Red</th><th>Contexto</th><th>Puntuación</th><th>Qué hay debajo</th></tr></thead><tbody>
+{% for z in t.zonas %}<tr><td>{{ z.n }}</td><td class="nw">{{ z.ubic }}</td><td class="nw">{{ z.area }}</td><td>{{ z.red }}</td><td>{{ z.ctx }}</td><td><b>{{ z.score }}</b></td><td>{{ z.debajo }}</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+<p class="nota"><b>Cómo leer el umbral.</b> {{ t.nota_umbral }}</p></section>
+
+<section><h2><span>{{ pre }}4</span> Procesamiento interno FFDN nivel por nivel</h2>
+{% if t.insp %}
+<h3>4.1 Condiciones de captura</h3>{{ figuras(t.figs_captura, 62) }}{{ kv(t.captura_kv) }}
+<h3>4.2 Entradas de la red FFDN</h3>{{ figuras(t.figs_entrada[:3], 46) }}
+{% set qt_html %}{% if t.qt %}<table class="qt">{% for fila in t.qt %}<tr>{% for v in fila %}<td style="--g:{{ v }}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</table>{% endif %}{% endset %}
+{{ figuras(t.figs_entrada[3:], 40, qt_html if t.qt else None) }}
+<h3>4.3 Recorrido en ventanas y comparación contextual</h3>{{ figuras(t.figs_mosaico, 74) }}<p class="nota">{{ t.mosaico_txt }}</p>
+<h3>4.4 Salida de la red y regiones</h3>{{ figuras(t.figs_salida, 62) }}
+{% if t.regiones_ext %}<table class="dat"><thead><tr><th>Región</th><th>Área px</th><th>% pág.</th><th>p media</th><th>p máx.</th><th>Red</th><th>Contexto</th><th>z mediana</th><th>Px con contexto</th><th>Puntuación</th></tr></thead><tbody>
+{% for r in t.regiones_ext %}<tr><td>{{ r.n }}</td><td>{{ r.area }}</td><td>{{ r.pag }}</td><td>{{ r.pm }}</td><td>{{ r.px }}</td><td>{{ r.red }}</td><td>{{ r.ctx }}</td><td>{{ r.z }}</td><td>{{ r.pxc }}</td><td><b>{{ r.score }}</b></td></tr>{% endfor %}
+</tbody></table>{% endif %}
+{% else %}<p class="nota">{{ t.insp_falta }}</p>{% endif %}
+<div class="dos"><div><h3>4.5 Resumen de la inferencia</h3>{{ kv(t.inferencia_kv, 1) }}</div>
+<div><h3>4.6 Tiempos por etapa</h3><table class="dat"><thead><tr><th>Etapa</th><th>Tiempo</th></tr></thead><tbody>
+{% for e, x in t.tiempos %}<tr><td>{{ e }}</td><td class="nw">{{ x }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if t.metricas %}<h3>4.7 Comparación con la máscara de referencia</h3>
+<table class="dat"><thead><tr><th>Máscara</th><th>F1</th><th>IoU</th><th>Precisión</th><th>Recobrado</th><th>TP / FP / FN</th></tr></thead><tbody>
+{% for m in t.metricas %}<tr>{% for x in m %}<td>{{ x }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% if t.figs_ref %}{{ figuras(t.figs_ref, 55) }}{% endif %}{% endif %}
+</section>
+
+<section><h2><span>{{ pre }}5</span> Pruebas complementarias</h2>
+{% if t.figs_pruebas %}{{ figuras(t.figs_pruebas, 62) }}{% endif %}
+<table class="dat"><thead><tr><th>Prueba</th><th>Resultado</th><th>Interpretación</th></tr></thead><tbody>
+{% for a, b, c in t.pruebas %}<tr><td>{{ a }}</td><td>{{ b }}</td><td>{{ c }}</td></tr>{% endfor %}</tbody></table></section>
+
+<section><h2><span>{{ pre }}6</span> Hallazgos y conclusión</h2>
+<ol class="hall">{% for x in t.hallazgos %}<li>{{ x }}</li>{% endfor %}</ol>
+<div class="concl" style="--c:{{ t.color }}"><b class="term">{{ t.termino }}</b><p>{{ t.resumen }}</p>
+{% if t.recomendaciones %}<b>Recomendación</b><ul>{% for x in t.recomendaciones %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}</div>
+<div class="dictamen">
+{% if t.v %}<div><small>DICTAMEN DEL REVISOR</small><b class="serif">{{ t.dictamenes.get(t.v.dictamen, t.v.dictamen) }}</b><p>{{ t.v.comentario or 'Sin comentarios.' }}</p></div>
+<div><small>REVISOR</small><p>{{ t.v.revisor.nombre }} ({{ t.v.revisor.usuario }})<br>{{ fecha(t.v.creado) }}</p><div class="firma">Firma</div></div>
+{% else %}<div><small>DICTAMEN DEL REVISOR</small><b class="serif">Pendiente</b><p>☐ Fraude confirmado &nbsp; ☐ Alteración sin intención fraudulenta<br>☐ Sin alteración (falsa alarma) &nbsp; ☐ No concluyente</p></div>
+<div><div class="firma">Nombre y firma del revisor</div><div class="firma">Fecha</div></div>{% endif %}
+</div></section>
+{% else %}
+<section><h2><span>{{ pre }}3</span> Resultado</h2><p>{{ t.resumen }}</p></section>
+{% endif %}
+
+<section><h2><span>{{ pre }}7</span> Trazabilidad</h2>
+{% if t.trazabilidad %}{{ kv(t.trazabilidad, 1) }}{% endif %}
+{% if t.eventos %}<h3>Bitácora de eventos</h3><table class="dat"><thead><tr><th>Fecha y hora</th><th>Evento</th><th>Detalle</th><th>Usuario</th></tr></thead><tbody>
+{% for e in t.eventos %}<tr><td class="nw">{{ e.creado }}</td><td>{{ e.accion }}</td><td>{{ e.detalle }}</td><td>{{ e.usuario }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+</section>

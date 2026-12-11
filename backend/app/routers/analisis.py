@@ -15,8 +15,8 @@ from ..capa2_ingesta import cola
 from ..capa2_ingesta.recepcion import EXT, TIPOS_DOCUMENTO, leer_subida, modelo_listo, registrar_analisis
 from ..capa5_persistencia import almacen
 from ..capa5_persistencia.db import get_db
-from ..capa5_persistencia.models import Analisis, Reclamo, Usuario, Validacion
-from ..capa6_presentacion import asistente_ia, reportes, revision
+from ..capa5_persistencia.models import Analisis, Auditoria, Reclamo, Usuario, Validacion
+from ..capa6_presentacion import asistente_ia, informe_tecnico, revision
 from ..capa6_presentacion.interpretacion import DICTAMENES
 from ..capa6_presentacion.reclamos import TIPOS as TIPOS_RECLAMO
 from ..capa6_presentacion.vistas import iso as _iso
@@ -184,9 +184,12 @@ def reporte(aid: int, fmt: str, request: Request, u: Usuario = Depends(requiere(
         raise HTTPException(404, "Formato no disponible.")
     auditar(db, u, "REPORTE_DESCARGADO", f"{a.codigo} · {fmt.upper()}", ip_de(request)); db.commit()
     nombre = f"ForenseDOC_{a.codigo}.{fmt}"
+    eventos = db.scalars(select(Auditoria).where(Auditoria.detalle.like(f"{a.codigo}%"))
+                         .order_by(Auditoria.creado, Auditoria.id)).all()
+    t = informe_tecnico.contexto(a, informe_tecnico.eventos_de(eventos), emitido_por=u.nombre)
     if fmt == "html":
-        return HTMLResponse(reportes.html(a), headers={"Content-Disposition": f'inline; filename="{nombre}"'})
-    return Response(reportes.pdf(a), media_type="application/pdf",
+        return HTMLResponse(informe_tecnico.html(t), headers={"Content-Disposition": f'inline; filename="{nombre}"'})
+    return Response(informe_tecnico.pdf(t), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 

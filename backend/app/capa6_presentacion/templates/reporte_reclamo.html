@@ -245,6 +245,20 @@
     <span>El modelo señala zonas sospechosas para revisión; no prueba fraude. La resolución del reclamo es una decisión humana. Los correos de esta versión son simulados: se registran y no se envían.</span>
     <span class="mono" style="white-space:nowrap">{{ d.codigo }}</span>
   </footer>
+{% if t %}
+<style>{{ css_anexo|safe }}</style>
+<div class="anexo"><div class="hoja"><div class="banda"><b>ForenseDOC</b><span>Anexo · auditoría técnica del comprobante</span><span class="cod">{{ t.codigo }}</span></div>
+<div class="cuerpo">
+{% macro barra(t) -%}
+<div class="barra"><div class="pista"></div>
+  <div class="relleno" style="width:{{ (100 * t.score)|round(1) }}%;background:{{ t.color }}">Documento {{ t.score_txt }}</div>
+  <div class="umbral" style="left:{{ (100 * t.umbral)|round(1) }}%"><span>Umbral {{ t.umbral_txt }}</span></div>
+  <div class="esc"><span>0 %</span><span>25 %</span><span>50 %</span><span>75 %</span><span>100 %</span></div></div>
+{%- endmacro %}
+{% set pre = "A" %}{% set fecha = fecha %}
+{% include "_tecnico.html" %}
+</div></div></div>
+{% endif %}
 </main>
 </body>
 </html>
