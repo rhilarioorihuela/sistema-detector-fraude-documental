@@ -1,0 +1,46 @@
+# ForenseDOC · sistema completo: PostgreSQL + aplicación (API, interfaz y motor con GPU).
+#   docker compose up -d --build                     -> con GPU NVIDIA
+#   docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d --build   -> solo CPU
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forensedoc
+      POSTGRES_USER: forensedoc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forensedoc -d forensedoc"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cu128}
+    image: forensedoc:2.4
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PUERTO:-8000}:8000"
+    environment:
+      FORENSEDOC_DB_URL: postgresql+psycopg://forensedoc:${POSTGRES_PASSWORD}@db:5432/forensedoc
+      FORENSEDOC_SECRETO: ${FORENSEDOC_SECRETO:?Defina FORENSEDOC_SECRETO en .env}
+      FORENSEDOC_ADMIN_USUARIO: ${FORENSEDOC_ADMIN_USUARIO:-admin}
+      FORENSEDOC_ADMIN_CLAVE: ${FORENSEDOC_ADMIN_CLAVE:-}
+      FORENSEDOC_DISPOSITIVO: ${FORENSEDOC_DISPOSITIVO:-auto}
+      FORENSEDOC_INSTITUCION: ${FORENSEDOC_INSTITUCION:-Universidad Nacional Mayor de San Marcos}
+    volumes:
+      - ./modelos:/modelos
+      - datos:/datos
+    gpus: all
+
+volumes:
+  pgdata:
+  datos:

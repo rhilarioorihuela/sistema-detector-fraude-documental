@@ -1,0 +1,8 @@
+.venv
+datos
+modelos/*.pth
+**/__pycache__
+.env
+*.zip
+tests
+.git

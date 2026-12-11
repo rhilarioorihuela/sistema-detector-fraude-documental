@@ -1,0 +1,13 @@
+{
+  "etiqueta": "TDOC-base-sin-afinar",
+  "fecha": "2026-12-10",
+  "calibrada": false,
+  "checkpoint": "ffdn_tdoc_pretrained.pth",
+  "checkpoint_sha256": "393e60d654244179cab7d4ae2012dac962ee4211076f73d8eac9fc4f5060d182",
+  "temperature": 1.0,
+  "pixel_threshold": 0.5,
+  "doc_threshold_fpr5": 0.8,
+  "doc_threshold_fpr3": null,
+  "modulo1": {"sharpness_min": 150.0, "noise_max": null},
+  "nota": "Pesos publicados de FFDN/TDOC SIN afinar en RTM. No existe calibración del proyecto para este perfil: temperatura 1, umbral de píxel 0,5 y umbral documental 0,80 son valores de trabajo, no calibrados. Úsese solo para demostrar el flujo hasta desplegar capa4_rtm_B_ffdn.pth con calibracion_capa4.json."
+}

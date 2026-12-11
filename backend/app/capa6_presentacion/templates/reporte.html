@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informe {{ a.codigo }} · ForenseDOC</title>
+<style>
+  :root{--papel:#f4f1ea;--hoja:#fffdf8;--tinta:#1b1f24;--grafito:#5b6270;--linea:#ddd7cb;--sello:#b4361f;
+        --ambar:#a8651a;--pizarra:#2f5d7c;--bosque:#2f6b4f;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--papel);color:var(--tinta);font:15px/1.55 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+  .hoja{max-width:920px;margin:28px auto;background:var(--hoja);border:1px solid var(--linea);padding:44px 52px 36px;
+        box-shadow:0 1px 0 #e9e4d8,0 18px 40px -28px rgba(27,31,36,.35)}
+  .mono{font-family:"IBM Plex Mono",Consolas,monospace}
+  .serif{font-family:Fraunces,"Iowan Old Style",Georgia,serif}
+  header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid var(--tinta);padding-bottom:16px}
+  .marca{display:flex;gap:12px;align-items:center}
+  .marca b{display:block;font:600 21px/1.1 Fraunces,Georgia,serif;letter-spacing:-.01em}
+  .marca small{color:var(--grafito);font-size:12px}
+  .exp{text-align:right;font-size:12px;color:var(--grafito)}
+  .exp .mono{display:block;font-size:17px;color:var(--tinta);font-weight:600}
+  h1{font:600 30px/1.15 Fraunces,Georgia,serif;margin:26px 0 4px;letter-spacing:-.015em}
+  h2{font:600 13px/1 "IBM Plex Sans",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--grafito);
+     margin:34px 0 12px;padding-top:14px;border-top:1px solid var(--linea)}
+  .sub{color:var(--grafito);margin:0}
+  .veredicto{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin-top:22px}
+  .sello{border:3px double currentColor;padding:12px 18px;transform:rotate(-2.5deg);text-align:center;
+         font:700 13px/1.25 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;max-width:250px}
+  .sello span{display:block;font-size:10px;letter-spacing:.2em;opacity:.8;margin-top:4px}
+  .n-alto{color:var(--sello)}.n-medio{color:var(--ambar)}.n-consideracion{color:var(--pizarra)}.n-bajo{color:var(--bosque)}
+  .cifras{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--linea);margin-top:18px}
+  .cifras div{padding:12px 14px;border-right:1px solid var(--linea)}.cifras div:last-child{border-right:0}
+  .cifras b{display:block;font:600 24px/1.1 "IBM Plex Mono",monospace}
+  .cifras small{color:var(--grafito);font-size:11.5px;letter-spacing:.04em}
+  .aviso{border-left:4px solid var(--sello);background:#fbf1ec;padding:12px 16px;margin:18px 0 0;font-size:14px}
+  .figs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  figure{margin:0;border:1px solid var(--linea);padding:8px;background:#fff}
+  figure img{width:100%;display:block}
+  figcaption{font-size:12px;color:var(--grafito);margin-top:6px}
+  figcaption b{color:var(--tinta);font-family:"IBM Plex Mono",monospace;margin-right:6px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;font-weight:600;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--grafito);
+     border-bottom:1.5px solid var(--tinta);padding:7px 8px}
+  td{border-bottom:1px solid var(--linea);padding:7px 8px;vertical-align:top}
+  td.num{font-family:"IBM Plex Mono",monospace;text-align:right}
+  ul{padding-left:20px;margin:6px 0}li{margin:5px 0}
+  .val{border:1.5px solid var(--tinta);padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .firma{border-top:1px solid var(--tinta);margin-top:46px;padding-top:6px;font-size:12px;color:var(--grafito)}
+  .kv{display:grid;grid-template-columns:200px 1fr;gap:4px 16px;font-size:13px}
+  .kv dt{color:var(--grafito)}.kv dd{margin:0;word-break:break-all}
+  footer{margin-top:34px;padding-top:12px;border-top:2px solid var(--tinta);font-size:11.5px;color:var(--grafito);
+         display:flex;justify-content:space-between;gap:20px}
+  @media (max-width:700px){.hoja{padding:24px 18px}.figs,.val{grid-template-columns:1fr}.cifras{grid-template-columns:1fr 1fr}
+    .veredicto{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+  @media print{body{background:#fff}.hoja{box-shadow:none;border:0;margin:0;padding:0}h2{break-after:avoid}figure,tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main class="hoja">
+  <header>
+    <div class="marca">
+      <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" fill="none" stroke="#1b1f24" stroke-width="2"/><path d="M10 31V11h12M10 21h9" stroke="#1b1f24" stroke-width="3" fill="none"/><circle cx="28" cy="25" r="6.5" fill="none" stroke="#b4361f" stroke-width="2.5"/><path d="M32.6 29.6l4 4" stroke="#b4361f" stroke-width="2.5"/></svg>
+      <div><b>ForenseDOC</b><small>{{ institucion }} · Análisis de alteraciones en documentos</small></div>
+    </div>
+    <div class="exp">Expediente<span class="mono">{{ a.codigo }}</span>{{ fecha }}</div>
+  </header>
+
+  <h1>Informe técnico preliminar</h1>
+  <p class="sub">{{ a.tipo_documento }}{% if a.referencia_caso %} · Caso {{ a.referencia_caso }}{% endif %} · Archivo <span class="mono">{{ a.nombre_archivo }}</span></p>
+
+  <section class="veredicto">
+    <div>
+      <div style="font:600 24px/1.2 Fraunces,Georgia,serif" class="n-{{ i.nivel }}">{{ i.termino }}</div>
+      <p style="margin:8px 0 0">{{ i.resumen }}</p>
+    </div>
+    <div class="sello n-{{ i.nivel }}">{{ 'Revisar' if r.decision == 'REVISAR' else 'Sin evidencia' }}<span>decisión final: humana</span></div>
+  </section>
+
+  <div class="cifras">
+    <div><b>{{ fmt(i.certeza.certeza_pct) }}</b><small>Certeza (F1) · {{ 'medida' if i.certeza.fuente == 'IMAGEN' else 'estimada' }}</small></div>
+    <div><b>{{ fmt(i.certeza.IoU_pct) }}</b><small>IoU · {{ 'esta imagen' if i.certeza.fuente == 'IMAGEN' else 'validación' }}</small></div>
+    <div><b>{{ fmt(i.certeza.puntuacion_documento_pct) }}</b><small>Puntuación del documento</small></div>
+    <div><b class="mono">{{ r.n_regions }}</b><small>Regiones para revisión</small></div>
+  </div>
+  <p style="font-size:12.5px;color:var(--grafito);margin:8px 0 0">{{ i.certeza.etiqueta }}. {{ i.certeza.nota }} Umbral documental {% if i.certeza.umbral_origen == 'operativo' %}operativo: {{ fmt(i.certeza.umbral_documental_pct) }} (calibrado {{ fmt(i.certeza.umbral_calibrado_pct) }}){% else %}calibrado: {{ fmt(i.certeza.umbral_documental_pct) }}{% endif %}.</p>
+
+  {% if not v %}
+  <p class="aviso"><b>Pendiente de validación humana.</b> Este resultado no debe utilizarse para tomar decisiones hasta que un revisor autorizado emita su dictamen.</p>
+  {% endif %}
+
+  <h2>Evidencia visual</h2>
+  <div class="figs">
+    <figure><img src="{{ img['superposicion.jpg'] }}" alt="Regiones marcadas"><figcaption><b>E-01</b>Regiones para revisión sobre el documento</figcaption></figure>
+    <figure><img src="{{ img['mapa_calor.jpg'] }}" alt="Mapa de calor"><figcaption><b>E-02</b>Mapa por píxel de la red (0 → 1, escala fija)</figcaption></figure>
+    {% if img.get('comparacion_referencia.png') %}
+    <figure><img src="{{ img['comparacion_referencia.png'] }}" alt="Comparación"><figcaption><b>E-03</b>Verde: acierto · Rojo: marca sin alteración · Azul: alteración omitida</figcaption></figure>
+    {% endif %}
+  </div>
+
+  {% if r.regions %}
+  <h2>Regiones localizadas</h2>
+  <table>
+    <thead><tr><th>N.º</th><th>Posición (x, y)</th><th>Tamaño</th><th style="text-align:right">Área %</th><th style="text-align:right">Red</th><th style="text-align:right">Contexto</th><th style="text-align:right">Puntuación</th></tr></thead>
+    <tbody>
+    {% for g in r.regions %}
+      <tr><td class="mono">{{ '%02d' % g.n }}</td><td class="mono">{{ g.bbox[0] }}, {{ g.bbox[1] }}</td><td class="mono">{{ g.bbox[2] }}×{{ g.bbox[3] }}</td>
+          <td class="num">{{ '%.3f' % g.area_pct }}</td><td class="num">{{ '%.3f' % g.ffdn }}</td>
+          <td class="num">{{ '%.3f' % g.ctx if g.ctx is not none else '—' }}</td><td class="num">{{ '%.3f' % g.score }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="figs" style="grid-template-columns:repeat(4,1fr);margin-top:12px">
+    {% for g in r.regions[:8] %}{% set k = 'region_%02d.jpg' % g.n %}{% if img.get(k) %}
+    <figure><img src="{{ img[k] }}" alt="Región {{ g.n }}"><figcaption><b>R-{{ '%02d' % g.n }}</b>{{ '%.2f' % g.score }}</figcaption></figure>
+    {% endif %}{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if m %}
+  <h2>Métricas contra la máscara de referencia</h2>
+  <table><thead><tr><th>IoU</th><th>F1</th><th>Precisión</th><th>Recall</th><th>Región principal</th><th>TP / FP / FN</th></tr></thead>
+  <tbody><tr><td class="num">{{ fmt(i.certeza.IoU_pct) }}</td><td class="num">{{ fmt(i.certeza.F1_pct) }}</td><td class="num">{{ fmt(i.certeza.precision_pct) }}</td>
+  <td class="num">{{ fmt(i.certeza.recall_pct) }}</td><td>{{ '—' if m.region_principal_acierta is none else ('acierta' if m.region_principal_acierta else 'no acierta') }}</td>
+  <td class="num">{{ m.TP }} / {{ m.FP }} / {{ m.FN }}</td></tr></tbody></table>
+  {% endif %}
+
+  {% if i.consideraciones %}
+  <h2>Consideraciones</h2>
+  <ul>{% for c in i.consideraciones %}<li>{{ c }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  <h2>Recomendaciones</h2>
+  <ul>{% for c in i.recomendaciones %}<li>{{ c }}</li>{% endfor %}</ul>
+
+  <h2>Validación humana</h2>
+  <div class="val">
+    {% if v %}
+    <div><small style="color:var(--grafito)">Dictamen</small><div style="font:600 19px/1.3 Fraunces,Georgia,serif">{{ dictamenes[v.dictamen] }}</div>
+      <p style="margin:8px 0 0">{{ v.comentario or 'Sin comentarios.' }}</p></div>
+    <div><small style="color:var(--grafito)">Revisor</small><div>{{ v.revisor.nombre }} <span class="mono">({{ v.revisor.usuario }})</span></div>
+      <small style="color:var(--grafito)">{{ fecha_val }}</small><div class="firma">Firma</div></div>
+    {% else %}
+    <div><small style="color:var(--grafito)">Dictamen</small><div style="font:600 19px/1.3 Fraunces,Georgia,serif">Pendiente</div>
+      <p style="margin:8px 0 0">☐ Fraude confirmado ☐ Alteración no fraudulenta ☐ Sin alteración ☐ No concluyente</p></div>
+    <div><div class="firma">Nombre y firma del revisor</div><div class="firma">Fecha</div></div>
+    {% endif %}
+  </div>
+
+  <h2>Anexo técnico</h2>
+  <dl class="kv">
+    <dt>SHA-256 del original</dt><dd class="mono">{{ r.sha256_original }}</dd>
+    <dt>SHA-256 analizado</dt><dd class="mono">{{ r.sha256_analizado }}</dd>
+    <dt>Dimensiones</dt><dd class="mono">{{ r.ancho }} × {{ r.alto }} px · {{ r.preproceso.formato_original }}{% if r.preproceso.convertido_a_jpeg95 %} → JPEG 95{% endif %}</dd>
+    <dt>Versión del modelo</dt><dd class="mono">{{ r.model_version }}</dd>
+    <dt>Calibración</dt><dd class="mono">T={{ r.calibracion.temperature }} · píxel {{ r.calibracion.pixel_threshold }} · documento {% if r.calibracion.umbral_origen == 'operativo' %}{{ r.calibracion.doc_threshold_aplicado }} (operativo; calibrado {{ r.calibracion.doc_threshold_fpr5 }}){% else %}{{ r.calibracion.doc_threshold_fpr5 }}{% endif %}{% if not r.calibracion.calibrada %} · SIN CALIBRAR{% endif %}</dd>
+    <dt>Captura</dt><dd class="mono">nitidez {{ '%.0f' % (r.capture.sharpness_lapvar or 0) }} · ruido {{ '%.1f' % (r.capture.noise_std or 0) }} · JPEG≈{{ '%.0f' % (r.capture.jpeg_quality_est or 0) }} · {{ 'degradada' if r.capture.captura_degradada else 'adecuada' }}</dd>
+    <dt>Contexto (módulo 2)</dt><dd class="mono">{{ r.context_module.mode }}{% if r.context_module.alpha %} α={{ r.context_module.alpha }}{% endif %}</dd>
+    <dt>Ejecución</dt><dd class="mono">{{ r.dispositivo }} · {{ r.geometria.ventanas }} ventana(s) de {{ r.geometria.tile }} px · {{ r.tiempo_ms }} ms · DCT {{ 'del flujo JPEG' if r.dct_real_jpeg else 'recalculada' }}</dd>
+    <dt>Solicitado por</dt><dd>{{ a.usuario.nombre }} ({{ a.usuario.usuario }})</dd>
+  </dl>
+
+  <footer>
+    <span>Una región señalada es sospechosa para revisión, no una prueba de fraude. Las puntuaciones no son probabilidades de fraude del documento. Modelo: FFDN (Chen et al., ECCV 2024) con pesos TDOC.</span>
+    <span class="mono" style="white-space:nowrap">{{ a.codigo }}</span>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,293 @@
+// Informe Word 1: arquitectura de la aplicación e interfaces (con la Capa 4 en profundidad).
+const { P, H1, H2, H3, B, N, salto, tabla, nota, codigo, crearFiguras, portada, documento, guardar } = require('./docx_comun');
+const fig = crearFiguras();
+const ROJO = 'DC2626', VERDE = '16A34A', AMBAR = 'B45309';
+
+const cuerpo = [
+  H1('1. Resumen ejecutivo'),
+  P('ForenseDOC es una aplicación web que ayuda a un equipo de revisión a decidir si una boleta o comprobante fotografiado pudo ser alterado. El sistema **no declara fraudes**: señala zonas sospechosas, estima su certeza y deja la decisión final a una persona, que la firma.'),
+  P('La arquitectura sigue las **seis capas** definidas por el equipo del proyecto: captura, ingesta, preprocesamiento, análisis (Capa 4), persistencia y presentación, más un paquete transversal de seguridad y auditoría. La Capa 4 es un paquete independiente que implementa la especificación operativa v1 de siete pasos y cuatro módulos, con la red neuronal **FFDN** afinada sobre recibos reales (RTM) y ejecutada en la GPU RTX 5060 de la laptop del proyecto.'),
+  B('**Contrato estable.** La Capa 4 recibe un JPEG con su SHA-256 y devuelve un JSON con `decision`, `doc_score`, `regions`, `capture`, `calibration` y `model_version`; el mismo esquema sirve para éxito y error.'),
+  B('**Umbral operativo 0,849.** El 10-dic-2026 el equipo redujo el umbral documental de 0,895 (calibrado a FPR 5 %) a **0,849**, porque el calibrado resultaba muy elevado. Se aplica como opción de la Capa 6 sin tocar el archivo de calibración; cada resultado guarda ambos valores.'),
+  B('**Trazabilidad completa.** Cada veredicto se guarda con el JSON completo, la máscara, el `model_version`, el umbral aplicado y una línea de auditoría; los análisis anteriores conservan el umbral con que se decidieron.'),
+  B('**Calidad verificada.** 27 pruebas automatizadas pasan (contrato, regresión con la red real, sistema completo) y el analizador estático `ruff` no reporta hallazgos.'),
+  ...fig('a0_portada', 'Vista general: del comprobante al dictamen humano.'),
+
+  H1('2. Propósito, alcance y fuentes'),
+  P('Este informe describe la arquitectura de la aplicación ForenseDOC 2.4 y sus interfaces (de usuario, de programación y entre capas). Profundiza en la Capa 4 tomando como base los documentos que el equipo envió al proyecto, y señala en cada punto qué se cumple tal cual, qué se adaptó y qué sigue pendiente.'),
+  ...tabla(['Documento recibido', 'Qué aporta a este informe'], [
+    ['Capa 4 — arquitectura e interfaces para integración (9-dic-2026)', 'Contratos de entrada y salida, endpoints, despliegue, parámetros, pruebas y reglas de integración'],
+    ['Capa 4 como proceso · especificación operativa v1', 'Los siete pasos, sus parámetros, errores y el empaquetado'],
+    ['Informe técnico integral · de la teoría al artefacto', 'Las seis capas y el esquema elegido (B + D-rescore)'],
+    ['Localización de alteraciones mediante evidencia visual contextual', 'Los cuatro módulos y la evidencia experimental'],
+    ['Comparación de los seis casos · FFDN, DocTamper y ASC-Former', 'Por qué el contexto va después de la red; estrategia y pendientes'],
+    ['Las tecnologías del proyecto, explicadas para no especialistas', 'Lenguaje común; base del segundo informe'],
+  ], [5, 6]),
+
+  H1('3. Arquitectura general: las seis capas'),
+  P('El código está ordenado igual que el plan. Cada capa tiene una responsabilidad y depende solo de las capas que necesita: las Capas 3 y 4 no dependen de nada del sistema, la Capa 5 no depende de la presentación y la Capa 6 lee de la Capa 5. El único lugar que recorre las capas en orden es el consumidor de la cola de ingesta.'),
+  ...fig('a1_capas', 'Las seis capas de ForenseDOC y el paquete transversal.'),
+  ...tabla(['Capa', 'Responsabilidad', 'Dónde está', 'Estado'], [
+    ['1 · Captura', 'Foto o escaneo del comprobante', 'Fuera del sistema (teléfono, escáner); la interfaz indica «de frente, completa, sin filtros»', 'Cumple'],
+    ['2 · Ingesta', 'Recibir archivos, calcular el SHA-256 del original, encolar', '`capa2_ingesta/recepcion.py`, `cola.py` (cola en memoria, un hilo consumidor, reencolado al reiniciar)', 'Cumple'],
+    ['3 · Preproceso', 'Convertir a JPEG calidad 95 y declarar lo hecho', '`capa3_preproceso/preproceso.py`; solo reduce imágenes de más de 4 000 px', 'Adaptado: PDF no se acepta'],
+    ['4 · Análisis', 'Servicio sin estado de 7 pasos y 4 módulos', '`capa4/` (paquete independiente)', 'Cumple'],
+    ['5 · Persistencia', 'Guardar el JSON completo con `model_version` y la máscara', '`capa5_persistencia/` (veredictos, almacén de archivos, modelos de datos)', 'Cumple'],
+    ['6 · Presentación', 'Mostrar el veredicto, ayudar al revisor, validar, informar', '`capa6_presentacion/`, `routers/`, `frontend/`', 'Cumple'],
+    ['Transversal', 'Usuarios, permisos, contraseñas, tokens, auditoría', '`transversal/`', 'Extra del producto'],
+  ], [2, 4, 5, 2], { primeraNegrita: true }),
+  H2('3.1 Estructura de carpetas'),
+  ...codigo(`ForenseDOC_Sistema/
+  capa4/                    Capa 4 · núcleo de análisis (sin base de datos ni web)
+    paso1_entrada.py · paso2_decodificacion.py · modulo1_captura.py
+    modulo3_detector.py · paso5_regiones.py · modulo2_contexto.py
+    modulo4_veredicto.py · pipeline.py · contrato.py · config.py · api.py
+    vendor/                 código oficial de la red FFDN (intacto, verificado por SHA-256)
+  backend/app/
+    capa2_ingesta/  capa3_preproceso/  capa4_enlace.py
+    capa5_persistencia/  capa6_presentacion/  routers/  transversal/  main.py
+  frontend/                 interfaz del revisor y portal de clientes (HTML, CSS, JS)
+  modelos/                  pesos .pth y calibracion_capa4.json
+  tests/                    pruebas de la Capa 4 y del sistema completo
+  docs/                     ARQUITECTURA.md e informes`),
+
+  H1('4. La Capa 4 en profundidad'),
+  H2('4.1 Qué es y qué no hace'),
+  P('La Capa 4 es un **servicio sin estado**: recibe una foto JPEG de un comprobante y devuelve, en 1 a 3 segundos en GPU (20 a 40 s en CPU), un JSON con la decisión REVISAR o SIN_EVIDENCIA, una puntuación documental entre 0 y 1, las regiones sospechosas ordenadas y las medidas de la captura. No cierra casos: `final_decision` es siempre **HUMANA**.'),
+  ...nota('Lo que la Capa 4 no hace (por diseño)', [
+    'No recorta, endereza ni re-escala la imagen: eso corresponde a la Capa 3, que además declara lo que hizo.',
+    'No convierte PNG ni PDF, no lee texto (OCR) y no entrena ni recalibra en producción.',
+    'En ForenseDOC, el OCR y la lectura con Claude existen, pero en la **Capa 6** como ayuda al revisor: nunca cambian `doc_score` ni `decision`.',
+  ], ROJO, 'FEF2F2'),
+  H2('4.2 Siete pasos y cuatro módulos'),
+  P('Todo documento recorre los siete pasos en el mismo orden; la única rama es la de error. El orden no es negociable: el contexto (paso 6) necesita la máscara del detector (pasos 4 y 5) porque excluye de su norma las regiones señaladas, y el veredicto (paso 7) necesita las puntuaciones finales del paso 6. Cada paso vive en su propio archivo y `pipeline.py` (clase `Capa4`) los ejecuta en orden.'),
+  ...fig('a2_capa4', 'Proceso interno de la Capa 4: siete pasos, cuatro módulos y la rama de error.'),
+  ...tabla(['Paso', 'Qué hace', 'Parámetros', 'Si falla'], [
+    ['1 · Entrada', 'Valida los bytes (cabecera JPEG), tamaño y lados; recalcula el SHA-256 y lo compara', '≤ 25 MB; lados de 321 a 4 000 px', '`ERROR_ENTRADA`'],
+    ['2 · Decodificar', 'Obtiene el RGB, los coeficientes DCT reales (|coef| ≤ 20) y la tabla de cuantización', 'jpeglib en Windows; si falta, DCT aproximada y marcada', '`ERROR_ENTRADA`'],
+    ['3 · Módulo 1 (captura)', 'Mide nitidez, ruido, iluminación y calidad JPEG estimada', 'nitidez < 150 → `captura_degradada`', 'nunca falla'],
+    ['4 · Módulo 3 (detector)', 'Red FFDN por ventanas, con temperatura', 'ventana 512, solape 64, lado máx. 768, T = 0,9', 'sin memoria → reintento con 384; luego `ERROR_MODELO`'],
+    ['5 · Regiones', 'Binariza el mapa y forma componentes conexas con caja y puntuación', 'umbral de píxel 0,65; ≥ 16 px; máx. 20 regiones', 'sin regiones → doc_score 0'],
+    ['6 · Módulo 2 (contexto)', 'Compara cada región con 12 pares del mismo documento y reordena', 'rescore α = 0,5 (rango 0,3–0,7), k = 12', 'sin texto → ctx = 0'],
+    ['7 · Módulo 4 (veredicto)', 'doc_score = máximo de la red; decide frente al umbral documental', 'umbral aplicado (0,849 operativo)', 'nunca falla'],
+  ], [2.2, 4.5, 3.4, 2.4], { primeraNegrita: true }),
+  P('Dos detalles de implementación medidos en la laptop: la entrada se valida **antes** de cargar la red, de modo que un archivo inválido no ocupa la GPU; y con 320 px o menos de ancho o alto la cabeza FPN de la red falla, por eso el paso 1 rechaza esas imágenes con un mensaje claro.'),
+  H2('4.3 Tres reglas para leer la salida'),
+  N('**doc_score sale de la red sin mezclar con el contexto.** Mezclarlo reordena mal los documentos (recobrado documental 0,355 → 0,228 en la prueba del 9-dic); el contexto solo ordena las regiones dentro de un documento.', 'pasos'),
+  N('**El umbral calibrado (0,895)** es el cuantil 95 de doc_score en auténticos de RTM: fija la tasa de falsas alarmas en 5 %. Es provisional hasta calibrar con comprobantes propios; ForenseDOC aplica hoy el operativo 0,849 (sección 4.7).', 'pasos'),
+  N('**captura_degradada no cambia la decisión** en la v1: se informa para que la Capa 6 lo muestre al revisor.', 'pasos'),
+  H2('4.4 Contratos de entrada y salida'),
+  P('La Capa 4 tiene una sola entrada (la petición de la Capa 3) y una sola salida (el JSON de veredicto), que consumen dos capas: la 5 lo guarda tal cual y la 6 lo muestra al revisor. La Capa 6 puede pasar opciones por petición, pero nunca cambia los parámetros calibrados.'),
+  ...fig('a3_contratos', 'Contratos de la Capa 4: petición de la Capa 3 y JSON para las Capas 5 y 6.'),
+  H3('Entrada (Capa 3 → Capa 4)'),
+  ...tabla(['Campo', 'Tipo', 'Regla'], [
+    ['`doc_id`', 'texto', 'Identificador único; se devuelve tal cual (obligatorio)'],
+    ['`image_jpeg_b64`', 'base64', 'JPEG (cabecera FF D8), máx. 25 MB y 4 000 px de lado (obligatorio)'],
+    ['`sha256_original`', 'hex, opcional', 'Se recalcula; si no coincide → `ERROR_ENTRADA`'],
+    ['`opciones`', 'objeto, opcional', '`modo_contexto` (rescore · filter · none), `alpha` en [0,3; 0,7], `fpr_objetivo` y, en ForenseDOC, `umbral_documental`; lo demás se ignora'],
+    ['`devolver_mascara`', 'booleano', '`true` añade `mascara_png_b64` a la respuesta'],
+  ], [2.5, 2, 7]),
+  H3('Salida (Capa 4 → Capas 5 y 6)'),
+  ...tabla(['Campo', 'Quién lo usa', 'Significado'], [
+    ['`decision`', 'Capa 6', 'REVISAR si doc_score ≥ umbral aplicado; si no, SIN_EVIDENCIA; en fallo, ERROR'],
+    ['`doc_score`', 'Capas 5 y 6', 'Máxima probabilidad de la red entre las regiones; solo comparable dentro del mismo `model_version`'],
+    ['`regions`', 'Capa 6', 'Hasta 20 regiones con `bbox` [x, y, ancho, alto], `area`, `score`, `ffdn`, `ctx`'],
+    ['`capture`', 'Capa 6', 'Calidad JPEG estimada, nitidez, ruido, iluminación, tamaño y `captura_degradada`'],
+    ['`calibration`', 'Capa 5', '`temperature`, `pixel_threshold`, `doc_threshold_fpr5`, `doc_threshold_aplicado` y `umbral_origen`'],
+    ['`model_version`', 'Capa 5', 'Red, afinado, semilla, modo de contexto y fecha de calibración'],
+    ['`final_decision`', 'Capa 6', 'Siempre HUMANA'],
+    ['`error`', 'Capas 5 y 6', 'Solo con ERROR: `codigo` (ERROR_ENTRADA o ERROR_MODELO) y `mensaje`'],
+  ], [2.5, 2, 7]),
+  P('Ejemplo abreviado de una salida real de ForenseDOC:'),
+  ...codigo(`{ "doc_id": "FD-2026-00007", "decision": "REVISAR", "doc_score": 0.8872,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09",
+  "calibration": { "temperature": 0.9, "pixel_threshold": 0.65,
+                   "doc_threshold_fpr5": 0.895, "doc_threshold_aplicado": 0.849,
+                   "umbral_origen": "operativo" },
+  "capture": { "jpeg_quality_est": 95, "sharpness_lapvar": 1094.9, "captura_degradada": false },
+  "regions": [ { "bbox": [412, 1180, 96, 28], "area": 1930, "score": 0.71,
+                 "ffdn": 0.93, "ctx": 0.49 } ],
+  "final_decision": "HUMANA", "tiempo_ms": 1015 }`),
+  H2('4.5 Endpoints y códigos de error'),
+  ...tabla(['Endpoint', 'Dónde', 'Respuesta'], [
+    ['`POST /analizar`', 'Servicio independiente `capa4/api.py` (puerto 8000)', 'JSON del contrato; 422 si `ERROR_ENTRADA`, 500 si `ERROR_MODELO`'],
+    ['`GET /salud`', 'Servicio independiente', '`{ok, device}` para el monitor'],
+    ['`GET /version`', 'Servicio independiente', '`model_version` y calibración cargada'],
+    ['`GET /api/sistema/capa4/version`', 'Aplicación ForenseDOC (requiere `sistema.ver`)', 'Lo mismo, con el umbral operativo'],
+    ['`GET /api/salud`', 'Aplicación ForenseDOC', '`{ok, version}`'],
+  ], [3, 4, 5]),
+  P('Dentro de ForenseDOC la Capa 4 se llama en el mismo proceso, desde el consumidor de la cola: `Capa4.analizar(jpeg, doc_id, preproceso, mascara)`. El resultado interno contiene todo el contrato y además los extras del producto (preproceso, tiempos por paso, métricas con máscara y figuras); `salida_contrato` lo proyecta exactamente al esquema publicado, y una prueba lo verifica. El servicio HTTP independiente no tiene autenticación, por eso debe escuchar solo en `127.0.0.1`.'),
+  H2('4.6 Parámetros: tres clases'),
+  P('Hay tres clases de parámetros y solo una puede tocarla la integración. Los calibrados **nunca se editan a mano**: salen del cuaderno de calibración junto con el checkpoint y se despliegan juntos; cambiar uno sin el otro invalida `model_version`.'),
+  ...fig('a5_parametros', 'Las tres clases de parámetros de la Capa 4 y quién puede cambiarlos.'),
+  ...tabla(['Clase', 'Parámetro', 'Valor', 'Quién lo cambia'], [
+    ['Fijo', 'ventana / solape / lado máximo', '512 / 64 / 768 px', 'nadie sin re-validar'],
+    ['Fijo', 'área mínima, vecinas de contexto, regiones', '16 px, 12, 20', 'nadie sin re-validar'],
+    ['Fijo', 'límites de entrada', '25 MB, 321–4 000 px', 'nadie'],
+    ['Calibrado', 'temperature · pixel_threshold', '0,9 · 0,65', 'se regenera con cada checkpoint'],
+    ['Calibrado', 'doc_threshold_fpr5 · fpr3', '0,895 · sin calibrar', 'equipo Capa 4, con auténticos propios'],
+    ['Calibrado', 'checkpoint_sha256', 'pendiente (null)', 'equipo Capa 4 al congelar el checkpoint'],
+    ['Configurable', 'modo_contexto · alpha · fpr_objetivo', 'rescore · 0,5 · 0,05', 'Capa 6, por petición'],
+    ['Configurable', 'umbral_documental (extensión)', '0,849', 'Capa 6 (`FORENSEDOC_UMBRAL_DOCUMENTAL`)'],
+  ], [2, 4, 3, 4]),
+  H2('4.7 Umbral documental operativo: 0,849'),
+  P('El umbral documental es la línea que separa REVISAR de SIN_EVIDENCIA. El calibrado de la red (0,895) deja pasar a revisión solo el 5 % de los auténticos, pero en la práctica dejaba fuera alteraciones reales con puntuaciones altas. El **10 de diciembre de 2026** el equipo decidió reducirlo a **0,849** porque el calibrado resultaba muy elevado.'),
+  ...fig('a6_umbral', 'Efecto del umbral operativo sobre las boletas de demostración: 0,895 frente a 0,849.'),
+  ...tabla(['Boleta de demostración', 'doc_score', 'Con 0,895', 'Con 0,849'], [
+    ['010 empalme (alterada)', '0,964', 'REVISAR', 'REVISAR'],
+    ['005 precio (alterada)', '0,887', 'SIN_EVIDENCIA', '**REVISAR**'],
+    ['006 cantidad (alterada)', '0,84896', 'SIN_EVIDENCIA', 'SIN_EVIDENCIA (queda justo debajo)'],
+    ['017, 013, 020 (alteradas)', '0,799 – 0,803', 'SIN_EVIDENCIA', 'SIN_EVIDENCIA'],
+    ['Auténticas (4)', '0 – 0,676', 'SIN_EVIDENCIA', 'SIN_EVIDENCIA'],
+  ], [4, 2, 3, 3.6]),
+  P('Resultado: con 0,849 pasan a revisión 2 de las 8 boletas alteradas de la demostración (antes 1) y ninguna de las 4 auténticas. Según la aceptación de la Capa 4 sobre 336 comprobantes reales de RTM, un umbral cercano a 0,85 lleva a revisión cerca del **39 %** de los alterados (antes 29 %) con **4,8 %** de auténticos (antes 2,9 %).'),
+  ...nota('Cómo se implementó sin romper la calibración', [
+    'El umbral es una opción de la Capa 6 (`umbral_documental`), acotada entre 0,50 y 0,99, que la ingesta pasa a `Capa4.analizar`. Se configura con la variable `FORENSEDOC_UMBRAL_DOCUMENTAL` (vacía = vuelve al calibrado).',
+    '`calibracion_capa4.json` **no se editó**. Cada resultado guarda `doc_threshold_aplicado` = 0,849, `doc_threshold_fpr5` = 0,895 y `umbral_origen` = operativo.',
+    'La interfaz, el informe PDF/HTML, la ayuda al revisor y el panel de sistema muestran «umbral operativo 0,849 (calibrado 0,895)».',
+    'Los análisis anteriores **conservan** el veredicto y el umbral con que se decidieron; para aplicar 0,849 a uno antiguo hay que volver a analizarlo.',
+  ], VERDE, 'F0FDF4'),
+  H2('4.8 Versionado del modelo'),
+  P('`model_version` se construye al arrancar con la red, el afinado, la semilla, el modo de contexto, α y la fecha de calibración, por ejemplo `ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09`. La Capa 5 lo guarda con cada veredicto: dos doc_score solo son comparables si comparten `model_version`. Cambiar de red (por ejemplo, a un ensamble con la ASC-Former) no cambia la API ni el JSON: el detector es un adaptador con la misma firma y viaja con su propia calibración.'),
+  H2('4.9 Despliegue'),
+  ...fig('a4_despliegue', 'Despliegue: aplicación web, Capa 4 embebida, servicio independiente opcional y almacenamiento.'),
+  ...tabla(['Aspecto', 'Plan de la Capa 4', 'En ForenseDOC'], [
+    ['Proceso', 'Contenedor con uvicorn de un solo worker; modelo cargado una vez (≈ 10 s)', 'Igual: la red se carga una vez por proceso y queda en la GPU'],
+    ['Pesos', 'Montados como volumen, verificados por SHA-256', 'Carpeta `modelos/`; descarga asistida desde el panel de sistema'],
+    ['Memoria', '1,2 GB en CPU; 2,5 GB en GPU', 'RTX 5060 Laptop de 8 GB'],
+    ['Tiempo', 'mediana 0,94 s; p95 2,77 s (GPU Colab)', 'Cada análisis guarda sus tiempos por paso en el JSON'],
+    ['Concurrencia', 'Síncrona; para lotes, una cola delante', 'Cola en memoria con un consumidor'],
+    ['Imagen base', 'python:3.11-slim; GPU con CUDA', 'Docker con Python 3.11 y PyTorch cu128, o Windows nativo'],
+    ['Base de datos', '—', 'SQLite en la laptop; PostgreSQL 16 con Docker'],
+  ], [2.2, 5, 5]),
+  H2('4.10 Pruebas y métricas de referencia'),
+  ...tabla(['Prueba', 'Datos', 'Resultado', 'Estado en ForenseDOC'], [
+    ['Regresión', '5 documentos con JSON de referencia', '5/5 idénticos (doc_score ±0,01)', 'Adaptado: 3 alteradas + 2 auténticas de la demo; pasa con la red real'],
+    ['Contrato', 'Entradas inválidas', 'ERROR con el código correcto', 'Cumple y amplía (PNG, base64 inválido, imagen pequeña, umbral operativo)'],
+    ['Sistema completo', '—', '—', 'Extra: login, permisos, análisis, validación, reclamos, informes, IA simulada'],
+    ['Aceptación', '336 comprobantes CP-RTM', '29 % alterados y 2,9 % auténticos a revisión', 'Pendiente: el conjunto no está en la laptop'],
+    ['Rendimiento', '20 comprobantes en GPU', 'p95 < 5 s', 'Pendiente de automatizar'],
+  ], [2, 3, 3.4, 4.6], { primeraNegrita: true }),
+  P('Total actual: **27 pruebas automatizadas aprobadas**, incluida la que comprueba con la red real que la boleta 005 pasa a REVISAR con 0,849 sin cambiar el umbral calibrado.'),
+  P('La red acierta sobre todo en copiar-mover y tapar (28 de 82 a revisión en RTM) y poco en texto insertado o pegado de otro documento (2 de 22). Es una limitación del detector, no de la integración.'),
+
+  H1('5. Flujo de un análisis en ForenseDOC'),
+  ...fig('a7_flujo', 'Recorrido de un documento desde la carga hasta el informe firmado.'),
+  N('**Carga.** El revisor sube la foto (y, opcionalmente, una máscara de referencia) desde «Nuevo análisis».', 'pasos2'),
+  N('**Ingesta (Capa 2).** Se valida la extensión y el tamaño, se calcula el SHA-256 del original y se da de alta el análisis con un código FD-AAAA-NNNNN; el documento entra a la cola.', 'pasos2'),
+  N('**Preproceso (Capa 3).** Formatos distintos de JPEG pasan a JPEG calidad 95; solo se reduce si supera 4 000 px. Todo queda declarado en `preproceso`.', 'pasos2'),
+  N('**Análisis (Capa 4).** Los siete pasos producen el JSON del contrato, con el umbral operativo 0,849.', 'pasos2'),
+  N('**Persistencia (Capa 5).** Se guardan el JSON completo, la máscara, el mapa de calor, la superposición y la fila del análisis con `model_version`.', 'pasos2'),
+  N('**Presentación (Capa 6).** La interpretación convierte el veredicto en un término claro, una certeza, zonas con lupa, avisos de captura y una lectura de la boleta (OCR y, si falla, Claude).', 'pasos2'),
+  N('**Validación humana.** Otra persona distinta de quien pidió el análisis firma el dictamen.', 'pasos2'),
+  N('**Informe.** Se descarga en HTML autocontenido o PDF, con la evidencia, la auditoría técnica y el umbral aplicado.', 'pasos2'),
+
+  H1('6. Interfaces de usuario'),
+  P('La interfaz es una aplicación web de una sola página, escrita en HTML, CSS y JavaScript sin frameworks. Cada pantalla se habilita según los permisos del perfil del usuario; el portal de clientes es público y solo permite presentar y consultar reclamos.'),
+  ...fig('a8_pantallas', 'Pantallas de ForenseDOC, permiso que habilita cada una y grupos de la API REST.'),
+  ...tabla(['Pantalla', 'Para qué sirve', 'Permiso'], [
+    ['Panel', 'Indicadores, cola de validación y actividad reciente', '`panel.ver`'],
+    ['Nuevo análisis', 'Cargar el documento y, si se tiene, la máscara de referencia', '`analisis.crear`'],
+    ['Historial', 'Buscar por código, archivo, caso o SHA-256', '`analisis.ver_*`'],
+    ['Resultado', 'Término, certeza, zonas con lupa, evidencia, lectura de la boleta, auditoría técnica', '`analisis.ver_*`'],
+    ['Validación humana', 'Dictamen firmado por una persona distinta', '`analisis.validar`'],
+    ['Informes', 'HTML autocontenido y PDF', '`reportes.descargar`'],
+    ['Reclamos', 'Bandeja priorizada, atención, respuesta simulada e informe', '`reclamos.*`'],
+    ['Portal de clientes', 'Presentar y consultar un reclamo con su comprobante', 'público'],
+    ['Usuarios / Perfiles', 'Alta, edición, restablecer clave; matriz de 13 permisos', '`usuarios.*`, `roles.gestionar`'],
+    ['Auditoría', 'Bitácora de accesos y acciones', '`auditoria.ver`'],
+    ['Sistema y modelo', 'GPU, calibración, versión de la Capa 4, umbral operativo, pesos', '`sistema.*`'],
+  ], [2.6, 6.4, 3]),
+  H2('6.1 Cómo se presenta un veredicto'),
+  B('**Cuatro categorías con términos prudentes:** «Indicios de fraude documental» (REVISAR), «Cambios sospechosos por revisar» (regiones bajo el umbral), «Sin hallazgos concluyentes · con consideraciones» (captura que reduce la fiabilidad) y «Sin evidencia de alteración», nunca «auténtico». Un ERROR se muestra como no analizable.'),
+  B('**Zonas con lupa.** Cada región aparece numerada sobre la boleta con su recorte ampliado y el dato que cae debajo (por ejemplo, el TOTAL).'),
+  B('**Certeza y avisos.** Se muestra la certeza estimada, el umbral aplicado y, si la captura está degradada, un aviso para el revisor.'),
+  B('**Auditoría técnica.** Pasos del análisis con tiempos, `model_version`, SHA-256 y calibración, para que el resultado sea reproducible.'),
+
+  H1('7. Interfaces de programación (API REST)'),
+  P('La aplicación expone una API REST documentada automáticamente en `/api/docs` (OpenAPI). Los routers son delgados: validan, autorizan y delegan en la capa que corresponde. Todas las rutas, salvo el login, la salud y el portal público, requieren un token.'),
+  ...tabla(['Grupo', 'Rutas principales', 'Uso'], [
+    ['`/api/auth`', 'login · yo · cambiar-clave · salir', 'Inicio de sesión con token y gestión de la propia clave'],
+    ['`/api/analisis`', 'crear · listar · detalle · imagen · validacion · reporte.html|pdf · asistente · eliminar', 'Ciclo completo de un análisis'],
+    ['`/api/panel`', 'panel', 'Indicadores del tablero'],
+    ['`/api/reclamos`', 'opciones · crear · listar · detalle · atender · reporte · asistente · resumen', 'Gestión interna de reclamos'],
+    ['`/api/portal`', 'info · reclamos · consulta', 'Portal público de clientes'],
+    ['`/api/usuarios`, `/api/roles`, `/api/permisos`', 'listar · crear · editar · restablecer clave', 'Usuarios, perfiles y permisos'],
+    ['`/api/sistema`, `/api/auditoria`', 'estado · capa4/version · cargar-modelo · descargar-pesos · auditoría', 'Operación y trazabilidad'],
+  ], [3.4, 5.6, 3.6]),
+
+  H1('8. Persistencia y datos'),
+  P('La Capa 5 guarda dos cosas: filas en la base de datos para buscar y listar, y archivos por expediente para la evidencia. El JSON del contrato se guarda **completo**, no solo la decisión, porque sin `model_version` el veredicto no es auditable.'),
+  ...tabla(['Tabla', 'Contenido'], [
+    ['`usuarios`, `roles`, `permisos`', 'Cuentas, perfiles y los 13 permisos que habilitan pantallas y acciones'],
+    ['`analisis`', 'Código, archivo, SHA-256, estado, decisión, doc_score, `model_version`, umbral aplicado y JSON completo'],
+    ['`validaciones`', 'Dictamen humano firmado, con autor y fecha'],
+    ['`reclamos`, `correos`', 'Reclamos de clientes y respuestas simuladas'],
+    ['`auditoria`', 'Bitácora de solicitudes, validaciones, descargas y lecturas con IA'],
+  ], [3.4, 8]),
+  P('Por expediente se guardan `original.jpg`, `resultado.json`, `evidencia/mascara.png`, el mapa de calor y la superposición. La base es SQLite en la laptop y PostgreSQL 16 en Docker, ambas a través de SQLAlchemy.'),
+
+  H1('9. Seguridad, privacidad y auditoría'),
+  B('**Contraseñas** con PBKDF2 (600 000 iteraciones), **tokens** con vencimiento y bloqueo tras intentos fallidos.'),
+  B('**Permisos por perfil** (13 permisos) aplicados en cada ruta de la API, no solo en la interfaz.'),
+  B('**Validación por otra persona:** quien pidió el análisis no puede firmar su propio dictamen.'),
+  B('**Privacidad con la IA:** a Claude solo se envía la imagen de la boleta para una segunda lectura; nunca nombre, correo, documento o motivo del cliente. Las pruebas automatizadas nunca llaman a la API real.'),
+  B('**Integridad:** SHA-256 del original y del checkpoint; el código oficial de la red se verifica al cargar; el servicio independiente de la Capa 4 escucha solo en `127.0.0.1`.'),
+  B('**Bitácora:** cada solicitud, validación, descarga y lectura con IA queda en la tabla de auditoría.'),
+
+  H1('10. Trazabilidad con lo planeado'),
+  ...tabla(['Elemento del plan', 'Estado', 'Observación'], [
+    ['Seis capas', 'Cumple', 'El código está ordenado por capa'],
+    ['Siete pasos y cuatro módulos', 'Cumple', 'Un archivo por paso; mínimo de 321 px medido'],
+    ['Contratos y endpoints', 'Cumple', 'Con la extensión `umbral_documental`'],
+    ['Tres clases de parámetros', 'Adaptado', 'Los fijos son constantes con nombre en `config.py` en vez de `config.yaml`'],
+    ['Preproceso de PNG/PDF', 'Adaptado', 'PNG, BMP, WebP y TIFF sí; PDF no'],
+    ['Regresión y contrato', 'Cumple', 'Regresión con boletas de la demo'],
+    ['Aceptación, rendimiento, robustez', 'Pendiente', 'Faltan CP-RTM / CP-20 en la laptop'],
+    ['Umbral operativo', 'Decidido', '0,849 desde el 10-dic-2026'],
+    ['OCR, ensamble, fusión temprana', 'Fuera de alcance v1', 'OCR existe solo como ayuda en la Capa 6'],
+  ], [4, 2.4, 6]),
+
+  H1('11. Pendientes y recomendaciones'),
+  H2('11.1 Pendientes, con su dueño'),
+  ...tabla(['Pendiente', 'Dueño'], [
+    ['Rellenar `checkpoint_sha256` en `calibracion_capa4.json` desde el cuaderno de calibración', 'Equipo Capa 4'],
+    ['Reproducir la aceptación con el paquete final (CP-RTM)', 'Integración'],
+    ['Calibrar `doc_threshold_fpr5` y `fpr3` con auténticos propios (CP-20 / CP-240); revisar entonces el 0,849', 'Equipo Capa 4 y Capa 6'],
+    ['Reactivar el criterio de ruido del módulo 1 para papel térmico', 'Equipo Capa 4'],
+    ['Regiones por palabra (hipótesis H2): cambia el paso 6, no el contrato', 'Equipo Capa 4'],
+  ], [9, 3]),
+  H2('11.2 Recomendaciones técnicas'),
+  B('Poner el proyecto bajo control de versiones (git).'),
+  B('Dividir `frontend/js/app.js` (≈ 1 260 líneas) en módulos por pantalla.'),
+  B('Pasar las migraciones a Alembic cuando se use PostgreSQL en producción.'),
+  B('Automatizar aceptación, rendimiento y robustez cuando estén los conjuntos propios.'),
+  B('Vigilar la tasa de auténticos enviados a revisión con el umbral 0,849 y ajustarlo con datos propios.'),
+
+  H1('Anexo A. Glosario breve'),
+  ...tabla(['Término', 'Significado'], [
+    ['doc_score', 'Puntuación del documento: la mayor probabilidad de alteración que la red asignó a una región'],
+    ['Umbral documental', 'Valor a partir del cual el documento pasa a REVISAR (hoy 0,849)'],
+    ['FPR', 'Tasa de falsas alarmas: proporción de documentos auténticos que van a revisión'],
+    ['Máscara', 'Imagen de ceros y unos que marca los píxeles alterados'],
+    ['model_version', 'Etiqueta que identifica red, afinado y calibración de un veredicto'],
+    ['FFDN', 'Red neuronal que combina la imagen con las frecuencias del JPEG para localizar alteraciones'],
+    ['Rescore', 'Reordenamiento de regiones con la comparación contextual (α = 0,5)'],
+  ], [3, 9], { primeraNegrita: true }),
+];
+
+const doc = documento({
+  titulo: 'Arquitectura de la aplicación e interfaces',
+  portadaHijos: portada('a0_portada', 'Arquitectura de la aplicación e interfaces', 'Las seis capas, la Capa 4 en profundidad, contratos, umbral operativo e interfaces de usuario y de programación', [
+    ['Sistema', 'ForenseDOC 2.4 · detección asistida de alteraciones en comprobantes'],
+    ['Documento', 'Informe técnico de arquitectura'],
+    ['Fecha', '10 de diciembre de 2026'],
+    ['Base', 'Documentos del equipo de la Capa 4 (9-dic-2026) y código del sistema'],
+  ]),
+  cuerpo,
+});
+
+module.exports = doc;
+if (require.main === module) {
+  guardar(doc, process.argv[2]).then(n => console.log('arquitectura', Math.round(n / 1024) + ' KB'));
+}

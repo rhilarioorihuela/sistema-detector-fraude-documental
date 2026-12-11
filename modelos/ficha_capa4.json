@@ -1,0 +1,24 @@
+{
+  "nombre": "FFDN oficial (TDOC) afinada en RTM · Capa 4 v1",
+  "entrenamiento": "Pesos TDOC afinados 2 000 iteraciones en RealTextManipulation (RTM), semilla 0, recortes 512 alineados a 8 px, CE + Lovász, AdamW; mejor validación. Calibración: temperatura por NLL y umbral de píxel por IoU sobre 120 imágenes de validación; umbral documental = cuantil 95 de doc_score en auténticos (FPR 5 %).",
+  "metricas_validacion": {
+    "conjunto": "600 imágenes RTM (228 alteradas, 372 auténticas), test semilla 0 ∩ test oficial",
+    "IoU": 0.185,
+    "F1": 0.363,
+    "recobrado_documental_fpr5": 0.447,
+    "fpr_al_umbral": 0.497
+  },
+  "aceptacion_cp_rtm": {
+    "conjunto": "336 comprobantes de RTM no vistos (127 alterados, 209 auténticos), 9-dic",
+    "alterados_a_revision": 37, "alterados": 127,
+    "autenticos_a_revision": 6, "autenticos": 209,
+    "region_principal_acierta": 59, "alterados_con_region": 87
+  },
+  "limitaciones": [
+    "Alteraciones mínimas en tickets térmicos (copia de dígitos) pueden no detectarse.",
+    "Texto manuscrito añadido queda fuera del dominio de entrenamiento (texto impreso).",
+    "Desenfoque, ruido y re-escalado reducen el rendimiento entre 28 % y 63 %.",
+    "Umbral documental calibrado con auténticos de RTM, no con comprobantes propios (provisional)."
+  ],
+  "fuente": "Resultados Capa 4 · decisión de red y aceptación CP-RTM.xlsx; Capa 4 como proceso · especificación operativa v1"
+}

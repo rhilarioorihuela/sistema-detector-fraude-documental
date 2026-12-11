@@ -1,0 +1,32 @@
+[project]
+name = "forensedoc"
+version = "2.4.0"
+description = "ForenseDOC: localización de alteraciones en comprobantes (Capa 4 FFDN) con revisión humana"
+requires-python = ">=3.11"
+
+# Dependencias: requirements.txt (producción) y requirements-dev.txt (pruebas y lint).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+filterwarnings = ["ignore::DeprecationWarning", "ignore::FutureWarning", "ignore::UserWarning"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+# código oficial de la red (TDOC), verificado por SHA-256: no se reformatea ni se corrige
+extend-exclude = ["capa4/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E701", "E702",   # varias sentencias por línea: estilo compacto del código heredado de los cuadernos
+  "E741",           # nombres l / I en el código numérico
+  "B008",           # Depends()/File() en argumentos: es el patrón de FastAPI
+  "B904",           # raise HTTPException dentro de except: el mensaje al usuario es intencional
+  "UP017",          # datetime.UTC: se mantiene timezone.utc, más legible para el equipo
+  "E501",           # líneas largas: se revisan a ojo, el código de los cuadernos es compacto
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "capa4"]

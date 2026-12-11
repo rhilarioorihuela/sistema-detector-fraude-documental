@@ -1,0 +1,10 @@
+# Sobrescritura para equipos sin GPU NVIDIA (o sin NVIDIA Container Toolkit).
+services:
+  app:
+    build:
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/cpu
+    image: forensedoc:2.0-cpu
+    environment:
+      FORENSEDOC_DISPOSITIVO: cpu
+    gpus: !reset null

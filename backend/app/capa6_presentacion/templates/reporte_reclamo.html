@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reclamo {{ d.codigo }} · ForenseDOC</title>
+<style>
+  :root{--papel:#f4f1ea;--hoja:#fffdf8;--tinta:#1b1f24;--grafito:#5b6270;--linea:#ddd7cb;--sello:#b4361f;
+        --ambar:#a8651a;--pizarra:#2f5d7c;--bosque:#2f6b4f;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--papel);color:var(--tinta);font:15px/1.55 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+  .hoja{max-width:920px;margin:28px auto;background:var(--hoja);border:1px solid var(--linea);padding:44px 52px 36px;
+        box-shadow:0 1px 0 #e9e4d8,0 18px 40px -28px rgba(27,31,36,.35)}
+  .mono{font-family:"IBM Plex Mono",Consolas,monospace}
+  header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid var(--tinta);padding-bottom:16px}
+  .marca{display:flex;gap:12px;align-items:center}
+  .marca b{display:block;font:600 21px/1.1 Fraunces,Georgia,serif;letter-spacing:-.01em}
+  .marca small{color:var(--grafito);font-size:12px}
+  .exp{text-align:right;font-size:12px;color:var(--grafito)}
+  .exp .mono{display:block;font-size:17px;color:var(--tinta);font-weight:600}
+  h1{font:600 30px/1.15 Fraunces,Georgia,serif;margin:26px 0 4px;letter-spacing:-.015em}
+  h2{font:600 13px/1 "IBM Plex Sans",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--grafito);
+     margin:34px 0 12px;padding-top:14px;border-top:1px solid var(--linea)}
+  h3{font:600 19px/1.25 Fraunces,Georgia,serif;margin:0 0 6px}
+  .sub{color:var(--grafito);margin:0}
+  .cabeza{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin-top:18px}
+  .sello{border:3px double currentColor;padding:12px 18px;transform:rotate(-2.5deg);text-align:center;
+         font:700 14px/1.25 "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;min-width:200px}
+  .sello span{display:block;font-size:10px;letter-spacing:.2em;opacity:.8;margin-top:4px}
+  .r-PROCEDE{color:var(--bosque)}.r-NO_PROCEDE{color:var(--sello)}.r-FALTA_INFO{color:var(--ambar)}.r-ABIERTO{color:var(--pizarra)}
+  .n-alto{color:var(--sello)}.n-medio{color:var(--ambar)}.n-consideracion{color:var(--pizarra)}.n-bajo{color:var(--bosque)}
+  .kv{display:grid;grid-template-columns:190px 1fr;gap:6px 16px;font-size:14px;margin:0}
+  .kv dt{color:var(--grafito)}.kv dd{margin:0;word-break:break-word}
+  .cita{border-left:3px solid var(--tinta);padding:8px 14px;background:#faf7f0;margin:12px 0 0;font-style:italic}
+  .cifras{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--linea);margin-top:14px}
+  .cifras div{padding:12px 14px;border-right:1px solid var(--linea)}.cifras div:last-child{border-right:0}
+  .cifras b{display:block;font:600 22px/1.1 "IBM Plex Mono",monospace}
+  .cifras small{color:var(--grafito);font-size:11.5px}
+  .figs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  figure{margin:0;border:1px solid var(--linea);padding:8px;background:#fff}
+  figure img{width:100%;display:block}
+  figcaption{font-size:12px;color:var(--grafito);margin-top:6px}
+  figcaption b{color:var(--tinta);font-family:"IBM Plex Mono",monospace;margin-right:6px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{text-align:left;font-weight:600;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--grafito);
+     border-bottom:1.5px solid var(--tinta);padding:7px 8px}
+  td{border-bottom:1px solid var(--linea);padding:7px 8px;vertical-align:top}
+  .ok{color:var(--bosque);font-weight:600}.mal{color:var(--sello);font-weight:600}
+  .aviso{border-left:4px solid var(--sello);background:#fbf1ec;padding:12px 16px;margin:14px 0 0;font-size:14px}
+  .nota{border-left:4px solid var(--ambar);background:#f6ecdc;padding:10px 14px;margin:12px 0 0;font-size:13.5px}
+  .correo{border:1px solid var(--linea);background:#fff;margin-top:10px}
+  .correo .cab{padding:10px 14px;border-bottom:1px solid var(--linea);font-size:13px;color:var(--grafito)}
+  .correo pre{margin:0;padding:14px;white-space:pre-wrap;font:14px/1.55 "IBM Plex Sans","Segoe UI",sans-serif}
+  .val{border:1.5px solid var(--tinta);padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .firma{border-top:1px solid var(--tinta);margin-top:46px;padding-top:6px;font-size:12px;color:var(--grafito)}
+  ul{padding-left:20px;margin:6px 0}li{margin:5px 0}
+  .linea-t{font-size:13px}.linea-t td:first-child{white-space:nowrap;color:var(--grafito);font-family:"IBM Plex Mono",monospace;font-size:12px}
+  footer{margin-top:34px;padding-top:12px;border-top:2px solid var(--tinta);font-size:11.5px;color:var(--grafito);
+         display:flex;justify-content:space-between;gap:20px}
+  .ia-tag{display:inline-block;font:600 10px/1 "IBM Plex Mono",monospace;color:#3d5a73;border:1px solid #3d5a73;padding:2px 4px;margin-left:4px;vertical-align:1px}
+  .resumen{border-left:4px solid var(--grafito);background:#faf7f0;padding:12px 16px}
+  .resumen.t-rojo{border-color:var(--sello)}.resumen.t-ambar{border-color:var(--ambar)}.resumen.t-neutro{border-color:var(--bosque)}
+  .resumen .texto{margin:0 0 6px;font-size:15.5px}
+  .pruebas{list-style:none;padding:0}.pruebas li{display:flex;gap:8px}.pruebas li span{font-weight:700;width:16px;flex:none}
+  .pruebas .ok span{color:var(--bosque)}.pruebas .mal{color:var(--sello)}
+  .ia{border-left:4px solid var(--pizarra);background:#eef3f6;padding:12px 16px}
+  .pasos{list-style:none;padding:0;margin:0;counter-reset:p}
+  .pasos li{counter-increment:p;position:relative;padding:8px 0 8px 34px;border-bottom:1px solid var(--linea);font-size:14px}
+  .pasos li::before{content:counter(p);position:absolute;left:0;top:8px;width:22px;height:22px;border-radius:50%;background:var(--bosque);
+    color:#fff;font:600 11px/22px "IBM Plex Mono",monospace;text-align:center}
+  .pasos li.e-aviso::before{background:var(--ambar)}.pasos li.e-error::before{background:var(--sello)}.pasos li.e-pendiente::before{background:#8a8f99}
+  .pasos .mod{font:12px "IBM Plex Mono",monospace;color:var(--grafito)}.pasos .det{font-size:13px;color:var(--grafito)}
+  @media (max-width:700px){.hoja{padding:24px 18px}.figs,.val{grid-template-columns:1fr}.cifras{grid-template-columns:1fr 1fr}
+    .cabeza{grid-template-columns:1fr}.kv{grid-template-columns:1fr}}
+  @media print{body{background:#fff}.hoja{box-shadow:none;border:0;margin:0;padding:0}h2{break-after:avoid}figure,tr,.correo{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main class="hoja">
+  <header>
+    <div class="marca">
+      <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" fill="none" stroke="#1b1f24" stroke-width="2"/><path d="M10 31V11h12M10 21h9" stroke="#1b1f24" stroke-width="3" fill="none"/><circle cx="28" cy="25" r="6.5" fill="none" stroke="#b4361f" stroke-width="2.5"/><path d="M32.6 29.6l4 4" stroke="#b4361f" stroke-width="2.5"/></svg>
+      <div><b>ForenseDOC</b><small>{{ institucion }} · Atención de reclamos con verificación de comprobantes</small></div>
+    </div>
+    <div class="exp">Reclamo<span class="mono">{{ d.codigo }}</span>Emitido {{ emitido }}</div>
+  </header>
+
+  <h1>Informe de atención del reclamo</h1>
+  <p class="sub">{{ d.tipo_reclamo_texto }} · {{ d.canal_texto }} · recibido {{ fecha(r.creado) }}</p>
+
+  <section class="cabeza">
+    <div>
+      <h3>{{ d.cliente_nombre }}</h3>
+      <div class="cita">«{{ d.motivo }}»</div>
+    </div>
+    {% if d.estado == 'RESPONDIDO' %}
+    <div class="sello r-{{ d.resolucion }}">{{ d.resolucion_texto }}<span>resolución del revisor</span></div>
+    {% else %}
+    <div class="sello r-ABIERTO">En revisión<span>vence {{ fecha(r.vence) }}</span></div>
+    {% endif %}
+  </section>
+
+  <h2>1 · Datos del reclamo</h2>
+  <dl class="kv">
+    <dt>Cliente</dt><dd>{{ d.cliente_nombre }}{% if d.cliente_documento %} · Doc. <span class="mono">{{ d.cliente_documento }}</span>{% endif %}</dd>
+    <dt>Correo</dt><dd class="mono">{{ d.cliente_correo }}</dd>
+    <dt>Tipo</dt><dd>{{ d.tipo_reclamo_texto }}</dd>
+    {% if d.monto_reclamado is not none %}<dt>Monto reclamado</dt><dd class="mono">S/ {{ '%.2f' % d.monto_reclamado }}</dd>{% endif %}
+    <dt>Canal</dt><dd>{{ d.canal_texto }} · registrado por {{ d.registrado_por }}</dd>
+    <dt>Recibido · plazo</dt><dd>{{ fecha(r.creado) }} · vence {{ fecha(r.vence) }}{% if d.vencido %} · <span class="mal">VENCIDO</span>{% endif %}</dd>
+    <dt>Comprobante</dt><dd><span class="mono">{{ a.nombre_archivo }}</span> · análisis <span class="mono">{{ a.codigo }}</span></dd>
+  </dl>
+
+  {% if rv %}
+  <h2>2 · Resumen para el revisor</h2>
+  <div class="resumen t-{{ rv.tono }}">
+    <p class="texto">{{ rv.texto }}</p>
+    {% if rv.puntos %}<ul>{% for p in rv.puntos %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+    {% if rv.pruebas %}<ul class="pruebas">{% for p in rv.pruebas %}<li class="{{ 'ok' if p.ok else 'mal' }}"><span>{{ '✓' if p.ok else '✗' }}</span>{{ p.texto }}</li>{% endfor %}</ul>{% endif %}
+    {% for x in rv.avisos %}<p class="nota" style="margin-top:8px">{{ x }}</p>{% endfor %}
+  </div>
+  <p style="font-size:12.5px;color:var(--grafito);margin:6px 0 0">Lo que encontró el sistema, dicho en palabras: indica qué mirar, no decide.</p>
+  {% endif %}
+
+  <h2>3 · Verificación del comprobante · modelo FFDN</h2>
+  {% if a.estado == 'ERROR' %}
+  <p class="aviso"><b>El comprobante no se pudo analizar.</b> {{ a.error }}</p>
+  {% else %}
+  <div class="n-{{ i.nivel }}" style="font:600 22px/1.2 Fraunces,Georgia,serif">{{ i.termino }}</div>
+  <p style="margin:6px 0 0">{{ i.resumen }}</p>
+  <div class="cifras">
+    <div><b>{{ fmt(i.certeza.certeza_pct) }}</b><small>Certeza (F1) · {{ 'medida' if i.certeza.fuente == 'IMAGEN' else 'estimada' }}</small></div>
+    <div><b>{{ fmt(i.certeza.IoU_pct) }}</b><small>IoU</small></div>
+    <div><b>{{ fmt(i.certeza.puntuacion_documento_pct) }}</b><small>Puntuación · umbral {{ fmt(i.certeza.umbral_documental_pct) }}</small></div>
+    <div><b>{{ res.n_regions }}</b><small>Regiones para revisión</small></div>
+  </div>
+  <div class="figs">
+    {% if img.get('superposicion.jpg') %}<figure><img src="{{ img['superposicion.jpg'] }}" alt="Regiones"><figcaption><b>E-01</b>Regiones señaladas por el modelo</figcaption></figure>{% endif %}
+    {% if img.get('mapa_calor.jpg') %}<figure><img src="{{ img['mapa_calor.jpg'] }}" alt="Mapa de calor"><figcaption><b>E-02</b>Mapa por píxel de la red</figcaption></figure>{% endif %}
+    {% if img.get('ela.png') %}<figure><img src="{{ img['ela.png'] }}" alt="ELA"><figcaption><b>E-03</b>Nivel de error (ELA): lo pegado o reescrito responde distinto a la recompresión</figcaption></figure>{% endif %}
+    {% if img.get('ruido.png') %}<figure><img src="{{ img['ruido.png'] }}" alt="Ruido"><figcaption><b>E-04</b>Ruido local: un parche tapado con un editor queda más liso (oscuro)</figcaption></figure>{% endif %}
+  </div>
+  {% if zs %}
+  <table style="margin-top:14px"><thead><tr><th style="width:70px">Zona</th><th style="width:110px">Puntuación</th><th>Qué hay debajo</th><th style="width:90px"></th></tr></thead><tbody>
+  {% for z in zs %}<tr><td class="mono">R-{{ '%02d' % z.n }}</td><td class="mono">{{ fmt(100 * z.score) if z.score is not none else '—' }}</td>
+    <td>{% if z.datos %}{{ z.datos | join(', ') }}{% elif z.sobre_texto is none %}—{% else %}{{ 'texto impreso' if z.sobre_texto else 'papel en blanco' }} · {{ z.zona }}{% endif %}</td>
+    <td style="color:var(--ambar);font-size:12px;font-weight:600">{{ 'débil' if z.debil and res.decision == 'REVISAR' else '' }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% endif %}
+
+  <h2>4 · Lectura de la boleta</h2>
+  {% if not lec or lec.error %}
+  <p class="nota">{{ (lec.error if lec else None) or 'No hay lectura de texto para este comprobante.' }}</p>
+  {% else %}
+  {% set c = lec.campos or {} %}
+  {% macro ia(x) %}{% if x and x.ia %} <span class="ia-tag">IA</span>{% endif %}{% endmacro %}
+  {% if lec.error_ocr %}<p class="nota" style="font-size:13px">OCR: {{ lec.error_ocr }}</p>{% endif %}
+  <dl class="kv">
+    <dt>RUC del emisor</dt><dd class="mono">{{ c.ruc.valor if c.ruc else 'no leído' }}{{ ia(c.ruc) }}</dd>
+    <dt>Serie y número</dt><dd class="mono">{{ c.serie.valor if c.serie else 'no leído' }}{{ ia(c.serie) }}</dd>
+    <dt>Fecha</dt><dd class="mono">{{ c.fecha.valor if c.fecha else 'no leída' }}{{ ia(c.fecha) }}</dd>
+    <dt>Total</dt><dd class="mono">{{ ('S/ %.2f' % c.total.valor) if c.total else 'no leído' }}{{ ia(c.total) }}</dd>
+    <dt>Productos leídos</dt><dd>{{ (c['items'] | length) if c.get('items') else 0 }}{{ ia(c['items'][0]) if c.get('items') else '' }}</dd>
+  </dl>
+  {% if c.get('items') %}
+  <table style="margin-top:12px"><thead><tr><th style="width:60px">Cant.</th><th>Descripción</th><th style="width:110px;text-align:right">Importe</th></tr></thead><tbody>
+  {% for it in c['items'] %}<tr><td class="mono">{{ it.cantidad if it.cantidad is not none else '—' }}</td><td>{{ it.descripcion }}{{ ia(it) }}</td><td class="mono" style="text-align:right">{{ '%.2f' % it.importe }}</td></tr>{% endfor %}
+  {% for k, nombre in [('gravada', 'Op. gravada'), ('igv', 'IGV'), ('total', 'Total')] %}{% if c.get(k) %}<tr><td></td><td style="color:var(--grafito){{ ';font-weight:700;color:var(--tinta)' if k == 'total' else '' }}">{{ nombre }}{{ ia(c[k]) }}</td><td class="mono" style="text-align:right">{{ '%.2f' % c[k].valor }}</td></tr>{% endif %}{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% if lec.cuentas %}
+  <table style="margin-top:12px"><thead><tr><th style="width:90px">Cuenta</th><th>Comprobación aritmética</th></tr></thead><tbody>
+  {% for x in lec.cuentas %}<tr><td class="{{ 'ok' if x.ok else 'mal' }}">{{ 'Cuadra' if x.ok else 'No cuadra' }}{{ ia(x) }}</td><td>{{ x.texto }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% if lec.emisor %}
+  <p class="{{ 'nota' if not lec.emisor.get('coincide', True) else '' }}" style="font-size:14px"><b>Consulta al emisor (simulada{{ ', con datos leídos por IA' if lec.emisor.ia else '' }}):</b> {{ lec.emisor.texto }}</p>
+  {% endif %}
+  {% if lec.regiones and (lec.regiones | selectattr('datos') | list or lec.regiones | selectattr('dato_ia') | list) %}
+  <p style="font-size:14px;margin-bottom:4px"><b>Qué dato hay bajo cada región señalada:</b></p>
+  <ul>{% for g in lec.regiones %}{% if g.datos %}<li><span class="mono">R-{{ '%02d' % g.n }}</span> · {{ g.datos | join(', ') }}</li>{% elif g.dato_ia %}<li><span class="mono">R-{{ '%02d' % g.n }}</span> · según Claude, {{ g.dato_ia }} <span class="ia-tag">IA</span></li>{% endif %}{% endfor %}</ul>
+  {% endif %}
+  <p style="font-size:12.5px;color:var(--grafito)">Lectura automática (OCR): puede confundir caracteres. Los números deben confirmarse en la imagen.{% if lec.ia_sugerido %} <span class="ia-tag">IA</span> = dato que el OCR no leyó y que leyó Claude en la imagen: es una sugerencia y se confirma en la imagen.{% endif %}</p>
+  {% endif %}
+
+  {% if asis %}{% set o = asis.resultado %}
+  <h2>5 · Segunda lectura con IA · nota de apoyo, no es un dictamen</h2>
+  <div class="ia"><p style="margin:0"><b>Atención {{ o.nivel_atencion }}.</b> {{ o.resumen }}</p>
+  {% if o.datos_verificados %}
+  <table style="margin-top:10px"><thead><tr><th>Dato</th><th>OCR</th><th>En la imagen</th><th style="width:60px"></th></tr></thead><tbody>
+  {% for x in o.datos_verificados %}<tr><td>{{ x.campo }}</td><td class="mono">{{ x.lectura_ocr }}</td><td class="mono">{{ x.en_imagen }}</td><td class="{{ 'ok' if x.coincide else 'mal' }}">{{ '✓' if x.coincide else '✗' }}</td></tr>{% endfor %}
+  </tbody></table>{% endif %}
+  {% if o.observaciones %}<ul>{% for x in o.observaciones %}<li><b>{{ x.zona }}:</b> {{ x.observacion }}</li>{% endfor %}</ul>{% endif %}
+  {% if o.que_revisar %}<p style="margin:8px 0 0"><b>Qué comprobar antes de dictaminar:</b></p><ul>{% for x in o.que_revisar %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+  <p style="font-size:12px;color:var(--grafito);margin:8px 0 0">{{ asis.modelo_respondio or asis.modelo }} (Anthropic) · pedida por {{ asis.solicitado_por }}. Limitaciones: {{ o.limitaciones }}</p></div>
+  {% endif %}
+
+  <h2>6 · Dictamen humano sobre el comprobante</h2>
+  <div class="val">
+    {% if v %}
+    <div><small style="color:var(--grafito)">Dictamen</small><div style="font:600 19px/1.3 Fraunces,Georgia,serif">{{ dictamenes[v.dictamen] }}</div>
+      <p style="margin:8px 0 0">{{ v.comentario or 'Sin comentarios.' }}</p></div>
+    <div><small style="color:var(--grafito)">Revisor</small><div>{{ v.revisor.nombre }} <span class="mono">({{ v.revisor.usuario }})</span></div>
+      <small style="color:var(--grafito)">{{ fecha(v.creado) }}</small><div class="firma">Firma</div></div>
+    {% else %}
+    <div><small style="color:var(--grafito)">Dictamen</small><div style="font:600 19px/1.3 Fraunces,Georgia,serif">Pendiente</div>
+      <p style="margin:8px 0 0">☐ Fraude confirmado ☐ Alteración no fraudulenta ☐ Sin alteración ☐ No concluyente</p></div>
+    <div><div class="firma">Nombre y firma del revisor</div><div class="firma">Fecha</div></div>
+    {% endif %}
+  </div>
+
+  <h2>7 · Resolución y respuesta al cliente</h2>
+  {% if d.estado == 'RESPONDIDO' %}
+  <p style="margin:0"><b class="r-{{ d.resolucion }}">{{ d.resolucion_texto }}</b> · {{ d.revisor }} · {{ fecha(r.respondido) }}</p>
+  {% for c in d.correos %}
+  <div class="correo"><div class="cab">Para <span class="mono">{{ c.para }}</span> · {{ c.asunto }} · {{ c.enviado }}{% if c.modo == 'SIMULADO' %} · <b>correo simulado (registrado, no enviado)</b>{% endif %}</div>
+    <pre>{{ c.cuerpo }}</pre></div>
+  {% endfor %}
+  {% else %}
+  <p class="aviso"><b>Reclamo pendiente de respuesta.</b> Un revisor autorizado debe dictaminar el comprobante y resolver el reclamo.</p>
+  {% endif %}
+
+  {% if i and (i.recomendaciones or i.consideraciones) %}
+  <h2>8 · Recomendaciones del sistema</h2>
+  <ul>{% for c in i.consideraciones %}<li>{{ c }}</li>{% endfor %}{% for c in i.recomendaciones %}<li>{{ c }}</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if pasos %}
+  <h2>9 · Auditoría técnica · paso a paso</h2>
+  <ol class="pasos">{% for p in pasos %}<li class="e-{{ p.estado }}"><div><b>{{ p.titulo }}</b> <span class="mod">{{ p.modulo }}{% if p.ms is not none %} · {{ p.ms }} ms{% endif %}</span></div>
+    {% for x in p.detalle %}<div class="det">{{ x }}</div>{% endfor %}</li>{% endfor %}</ol>
+  {% endif %}
+
+  <h2>10 · Trazabilidad</h2>
+  <table class="linea-t"><tbody>
+  {% for h in d.historial %}<tr><td>{{ h.creado_txt }}</td><td><b>{{ h.accion | replace('_', ' ') | lower | capitalize }}</b> · {{ h.detalle }} <span style="color:var(--grafito)">({{ h.usuario }})</span></td></tr>{% endfor %}
+  </tbody></table>
+  <dl class="kv" style="margin-top:14px;font-size:13px">
+    <dt>SHA-256 del comprobante</dt><dd class="mono">{{ a.sha256_original }}</dd>
+    {% if res %}<dt>Versión del modelo</dt><dd class="mono">{{ res.model_version }} · {{ res.dispositivo }} · {{ res.tiempo_ms }} ms</dd>{% endif %}
+  </dl>
+
+  <footer>
+    <span>El modelo señala zonas sospechosas para revisión; no prueba fraude. La resolución del reclamo es una decisión humana. Los correos de esta versión son simulados: se registran y no se envían.</span>
+    <span class="mono" style="white-space:nowrap">{{ d.codigo }}</span>
+  </footer>
+</main>
+</body>
+</html>

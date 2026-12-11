@@ -1,0 +1,86 @@
+{
+ "001_total": {
+  "doc_score": 0.9064026474952698,
+  "decision": "REVISAR",
+  "n_regions": 1,
+  "regions": [
+   {
+    "bbox": [
+     636,
+     708,
+     112,
+     28
+    ],
+    "score": 0.8824227154254913,
+    "ffdn": 0.9064026474952698
+   }
+  ],
+  "captura_degradada": false,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+ },
+ "005_precio": {
+  "doc_score": 0.8872395157814026,
+  "decision": "SIN_EVIDENCIA",
+  "n_regions": 1,
+  "regions": [
+   {
+    "bbox": [
+     598,
+     354,
+     64,
+     25
+    ],
+    "score": 0.5358632728457451,
+    "ffdn": 0.8872395157814026
+   }
+  ],
+  "captura_degradada": false,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+ },
+ "013_total": {
+  "doc_score": 0.8006364107131958,
+  "decision": "SIN_EVIDENCIA",
+  "n_regions": 1,
+  "regions": [
+   {
+    "bbox": [
+     581,
+     709,
+     120,
+     25
+    ],
+    "score": 0.5355149954557419,
+    "ffdn": 0.8006364107131958
+   }
+  ],
+  "captura_degradada": false,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+ },
+ "good_002_autentica": {
+  "doc_score": 0.0,
+  "decision": "SIN_EVIDENCIA",
+  "n_regions": 0,
+  "regions": [],
+  "captura_degradada": false,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+ },
+ "good_012_autentica": {
+  "doc_score": 0.6762738823890686,
+  "decision": "SIN_EVIDENCIA",
+  "n_regions": 1,
+  "regions": [
+   {
+    "bbox": [
+     141,
+     770,
+     19,
+     18
+    ],
+    "score": 0.40968381613492966,
+    "ffdn": 0.6762738823890686
+   }
+  ],
+  "captura_degradada": false,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+ }
+}

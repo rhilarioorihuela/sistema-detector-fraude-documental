@@ -1,0 +1,17 @@
+# entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+
+# datos de casos (imágenes de clientes, base de datos) y secretos
+datos/
+.env
+*.db
+*.sqlite3
+
+# pesos del modelo (cientos de MB; se descargan aparte)
+modelos/*.pth
+modelos/*.pt
+modelos/*.ckpt

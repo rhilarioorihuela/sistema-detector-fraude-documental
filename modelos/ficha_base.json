@@ -1,0 +1,18 @@
+{
+  "nombre": "FFDN oficial (TDOC) · pesos publicados sin afinar",
+  "entrenamiento": "Checkpoint público de preentrenamiento TDOC (Dhouib et al.), SHA-256 393e60d6…; no afinado en RTM ni en DocTamper.",
+  "metricas_validacion": {
+    "conjunto": "RTM, evaluación zero-shot del proyecto (9-dic)",
+    "IoU": 0.095,
+    "F1": null,
+    "recobrado_documental_fpr5": 0.275,
+    "fpr_al_umbral": null
+  },
+  "aceptacion_cp_rtm": null,
+  "limitaciones": [
+    "Perfil sin calibrar: los umbrales son valores de trabajo.",
+    "Rendimiento en recibos reales muy inferior al modelo afinado (IoU 0,095 frente a 0,185).",
+    "Úsese para demostrar el flujo; para decisiones, despliegue el checkpoint afinado de la Capa 4."
+  ],
+  "fuente": "Informe técnico integral · matriz de experimentos (RTM × FFDN oficial zero-shot)"
+}
