@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis · paso 6 · módulo 2 (contexto)
 """Paso 6 · módulo 2 (comparación contextual, fusión tardía).
 
 Compara cada región que marcó la red con las regiones de texto vecinas parecidas (altura, fondo) y

@@ -1,3 +1,4 @@
+# CAPA: 5 · Persistencia (conexión a la base)
 """Capa 5 · conexión a la base de datos (SQLite en la laptop, PostgreSQL en Docker)."""
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis · paso 2 (decodificación)
 """Paso 2 · decodificación: bytes JPEG -> RGB, coeficientes DCT del canal Y (|coef| recortado a 20) y tabla QT 8x8.
 
 Basado en core_data.py del paquete capa4 v1. Los coeficientes se leen del flujo JPEG (jpegio o

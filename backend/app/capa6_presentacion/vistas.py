@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (formas comunes de la API)
 """Capa 6 · formas comunes con que la API presenta los análisis (listados, bandejas, detalle)."""
 from __future__ import annotations
 

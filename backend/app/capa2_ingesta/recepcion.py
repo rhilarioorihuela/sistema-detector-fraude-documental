@@ -1,3 +1,4 @@
+# CAPA: 2 · Ingesta (recepción del archivo)
 """Capa 2 · ingesta: recibe el archivo (pantalla «Nuevo análisis», portal de reclamos o registro en tienda),
 comprueba extensión y tamaño, registra el análisis con el SHA-256 del original y lo deja listo para la cola.
 

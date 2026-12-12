@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis · paso 4 · módulo 3 (red FFDN)
 """Paso 4 · módulo 3 (detector): FFDN oficial (TDOC) y, si está, el checkpoint afinado en RTM.
 
 * El código de la red es el oficial de TDOC (commit fijado) en vendor/p24_ffdn/; su integridad se

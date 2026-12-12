@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (extra: figuras de evidencia; no cambia el veredicto)
 """Extras del producto sobre la salida de la Capa 4 (no cambian el veredicto).
 
 * Figuras de evidencia para el revisor: original, superposición numerada, mapa de calor, máscara y

@@ -1,3 +1,4 @@
+# CAPA: 2 · Ingesta (cola) · orquesta las capas 3 → 4 → 6 → 5
 """Capa 2 · cola de análisis y su consumidor: un hilo, una red residente, sin bloquear la API.
 
 Por cada documento encolado el consumidor recorre las capas en orden:
@@ -59,18 +60,21 @@ def _procesar(aid: int) -> None:
         a.estado = "PROCESANDO"; db.commit()
         original = almacen.archivo_entrada(a.codigo).read_bytes()
         ref = almacen.archivo_referencia(a.codigo)
-        # Capa 3
+        # CAPA 3 · Preprocesamiento: JPEG intacto o convertido, hash de lo enviado y revisión de origen
         jpeg, pre = preparar(original, MAX_SUBIDA_MB * 1024 * 1024)
-        # Capa 4
+        if pre["sha256_original"] != a.sha256_original:   # el archivo guardado ya no es el que registró la Capa 2
+            raise ErrorPreproceso("El archivo almacenado no coincide con el SHA-256 registrado al recibirlo: "
+                                  "no se analiza (posible alteración del almacén).")
+        # CAPA 4 · Análisis: pasos 1-7 (exige el SHA-256 enviado)
         c4 = capa4()
         opciones = {"umbral_documental": UMBRAL_DOCUMENTAL} if UMBRAL_DOCUMENTAL is not None else None
         out = c4.analizar(jpeg, doc_id=a.codigo, preproceso=pre, opciones=opciones,
-                          mascara=ref.read_bytes() if ref else None)
+                          mascara=ref.read_bytes() if ref else None, sha256_esperado=pre["sha256_enviado"])
         res = out["resultado"]
-        # Capa 6 · apoyo al revisor (no cambia el veredicto del modelo)
+        # CAPA 6 · Presentación: apoyo al revisor (no cambia el veredicto del modelo)
         lectura, figuras_lectura = analizar_comprobante(original, res)
         interp = interpretar(res, c4.ficha, lectura)
-        # Capa 5
+        # CAPA 5 · Persistencia: JSON completo, figuras y veredicto
         almacen.guardar_resultado(a.codigo, res, {**out["imagenes"], **figuras_lectura})
         veredictos.registrar(a, res, interp, lectura)
         auto = None

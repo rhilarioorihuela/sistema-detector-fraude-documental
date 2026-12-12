@@ -2,7 +2,7 @@
 
 ForenseDOC localiza alteraciones en imágenes de comprobantes y documentos financieros. Usa la red **FFDN** con el código oficial de TDOC y el proceso de siete pasos de la **Capa 4**. El sistema está pensado para trabajo en equipo: tiene login, perfiles y permisos, historial, reportes HTML/PDF y validación humana obligatoria.
 
-El código sigue las seis capas del proyecto: captura, ingesta, preprocesamiento, análisis, persistencia y presentación. **[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)** relaciona cada elemento de los documentos de diseño (especificación operativa v1, arquitectura e interfaces, informe técnico) con el archivo que lo implementa, e indica qué está cumplido, adaptado o pendiente.
+El código sigue las seis capas del proyecto: captura, ingesta, preprocesamiento, análisis, persistencia y presentación. **[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)** relaciona cada elemento de los documentos de diseño (especificación operativa v1, arquitectura e interfaces, informe técnico) con el archivo que lo implementa, e indica qué está cumplido, adaptado o pendiente. **[docs/CAPAS.md](docs/CAPAS.md)** dice a qué capa pertenece cada archivo: todos llevan en su primera línea la marca `CAPA: …`, y los que cruzan varias capas marcan cada tramo con `CAPA n · …`.
 
 > Una región señalada es sospechosa y merece revisión; no prueba que haya fraude. Las puntuaciones no son probabilidades de fraude. La decisión final siempre la toma una persona.
 
@@ -235,7 +235,7 @@ backend/app/
 frontend/                   interfaz (HTML + CSS + JS sin dependencias)
 modelos/                    calibraciones, fichas y pesos (.pth, no versionados)
 datos/                      base SQLite, evidencias por expediente, secreto de firma
-docs/                       ARQUITECTURA.md (trazabilidad con los documentos) y muestras de informes
+docs/                       ARQUITECTURA.md (trazabilidad), CAPAS.md (archivo → capa) y muestras de informes
 scripts/                    instalación/arranque Windows, entrypoint Docker, reclamos de demostración
 tests/                      pruebas del sistema y de la Capa 4 (regresión y contrato)
 ```

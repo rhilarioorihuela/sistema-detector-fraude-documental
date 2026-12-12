@@ -1,8 +1,10 @@
+# CAPA: 4 · Análisis · paso 3 · módulo 1 (captura)
 """Paso 3 · módulo 1 (caracterización de la captura).
 
-Mide nitidez (varianza del Laplaciano), ruido, iluminación y calidad JPEG estimada. En la v1 solo la
-nitidez decide `captura_degradada` (ruido desactivado: en papel térmico mide 10-12 en fotos nítidas) y
-la marca se informa sin cambiar el umbral documental. Nunca falla.
+Mide nitidez (varianza del Laplaciano), ruido, iluminación y calidad JPEG estimada. `captura_degradada`
+se activa por nitidez < 150 o por `canal_mensajeria` (calidad JPEG estimada < 90 o lado < 600 px: archivo
+regrabado o reenviado por mensajería). El ruido queda informativo (en papel térmico mide 10-12 en fotos
+nítidas) y la marca se informa sin cambiar el umbral documental. Nunca falla.
 Copiado de core_modules.py del paquete capa4 v1 sin cambios de lógica.
 """
 from __future__ import annotations
@@ -48,11 +50,21 @@ def characterize_capture(rgb, qt=None) -> dict:
     }
 
 
+# 11-dic (capa4 v1): una recompresión con otra tabla cuesta -31 % de IoU y el reenvío por mensajería
+# (re-escalado + calidad 75) -41 %. Si la calibración no trae estos umbrales se usan los del paquete.
+JPEG_QUALITY_MIN, LADO_MIN = 90, 600
+
+
 def caracterizar(rgb, qt, umbrales: dict | None) -> dict:
-    """Medidas de captura + `captura_degradada` con los umbrales calibrados del módulo 1."""
+    """Medidas de captura + `canal_mensajeria` y `captura_degradada` con los umbrales del módulo 1."""
     m1 = umbrales or {"sharpness_min": 150.0, "noise_max": None}
     cap = characterize_capture(rgb, qt)
     sharp, noise = cap.get("sharpness_lapvar"), cap.get("noise_std")
+    q, lado = cap.get("jpeg_quality_est"), max(cap.get("height", 0), cap.get("width", 0))
+    qmin, lmin = m1.get("jpeg_quality_min", JPEG_QUALITY_MIN), m1.get("lado_min", LADO_MIN)
+    cap["canal_mensajeria"] = bool((q is not None and qmin is not None and q < qmin) or
+                                   (lmin is not None and 0 < lado < lmin))
     cap["captura_degradada"] = bool((sharp is not None and sharp < m1.get("sharpness_min", 150.0)) or
-                                    (m1.get("noise_max") is not None and noise is not None and noise > m1["noise_max"]))
+                                    (m1.get("noise_max") is not None and noise is not None and noise > m1["noise_max"]) or
+                                    cap["canal_mensajeria"])
     return cap

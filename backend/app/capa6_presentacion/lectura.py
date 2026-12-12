@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (OCR y cuentas de apoyo al revisor)
 """Lectura del comprobante y verificaciones de apoyo al revisor (no cambian el veredicto del modelo).
 
 Adaptado del sistema del equipo (sistema-computacion-artificial: lectura_texto.py, emisor.py, verificacion.py):

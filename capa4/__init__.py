@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis
 """Capa 4 · núcleo de análisis de ForenseDOC (especificación operativa v1).
 
 Recibe la imagen JPEG de un comprobante y devuelve un veredicto estructurado: REVISAR o

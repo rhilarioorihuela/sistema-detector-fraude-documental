@@ -1,3 +1,4 @@
+# CAPA: Transversal · pruebas del sistema (capas 2, 3, 5 y 6 con la Capa 4 simulada)
 """Pruebas sin GPU ni pesos: geometría de ventanas, interpretación y API completa (Capas 2, 3, 5 y 6) con una Capa 4 simulada.
 
     .venv\\Scripts\\python -m pip install pytest httpx
@@ -105,6 +106,8 @@ class Capa4Falsa:
     def descargar(self): ...
 
     def analizar(self, data, *, doc_id=None, preproceso=None, opciones=None, mascara=None, sha256_esperado=None):
+        import hashlib
+        assert sha256_esperado == hashlib.sha256(data).hexdigest(), "la Capa 3 debe enviar el hash de lo que entrega"
         alto = data.startswith(b"\xff\xd8") and len(data) % 2 == 0
         regiones = [{"bbox": [40, 40, 80, 50], "area": 4000, "score": 0.93, "ffdn": 0.93, "ctx": 0.7, "n": 1,
                      "area_pct": 6.25}]
@@ -114,7 +117,8 @@ class Capa4Falsa:
                     "F1": 0.875, "precision": 0.875, "recall": 0.875, "region_principal_acierta": True, "referencia_vacia": False}
         res = {"model_version": "falso", "perfil_modelo": "capa4_afinado", "sha256_original": "a" * 64,
                "sha256_analizado": "b" * 64, "preproceso": {"formato_original": "JPEG", "convertido_a_jpeg95": False,
-                                                             "reescalado": None, "sha256_original": "a" * 64},
+                                                             "reescalado": None, "sha256_original": "a" * 64,
+                                                             "origen": (preproceso or {}).get("origen")},
                "ancho": 320, "alto": 200,
                "calibracion": {"temperature": 0.9, "pixel_threshold": 0.65, "doc_threshold_fpr5": 0.895, "calibrada": True},
                "capture": {"sharpness_lapvar": 420.0, "noise_std": 2.1, "jpeg_quality_est": 92, "bag_residual": 0.1,
@@ -236,6 +240,8 @@ def test_flujo_completo(cliente):
     # reportes
     rh = c.get(f"/api/analisis/{aid}/reporte.html", headers=ha)
     assert rh.status_code == 200 and "Indicios de fraude documental" in rh.text and "Pendiente de validación humana" in rh.text
+    assert "Revisión de origen (metadatos)" in rh.text and "Entrega a la Capa 4" not in rh.text   # el simulado no declara sha256_enviado
+    assert c.get(f"/api/analisis/{aid}", headers=ha).json()["revision_origen"]["formato"] == "JPEG"
     rp = c.get(f"/api/analisis/{aid}/reporte.pdf", headers=ha)
     assert rp.status_code == 200 and rp.content[:5] == b"%PDF-"
 
@@ -468,3 +474,58 @@ def test_bloqueo_por_intentos(cliente):
     for _ in range(5):
         cliente.post("/api/auth/login", json={"usuario": "rev", "clave": "incorrecta"})
     assert cliente.post("/api/auth/login", json={"usuario": "rev", "clave": "RevClave2026"}).status_code == 423
+
+
+# ---------------------------------------------------------------- Capa 3 (ajustes del 11-dic)
+def _jpeg_bytes(w, h, q=95, exif=None) -> bytes:
+    from PIL import Image
+    rng = np.random.default_rng(1)
+    im = Image.fromarray(rng.integers(0, 255, (h, w, 3), dtype=np.uint8))
+    b = io.BytesIO(); im.save(b, "JPEG", quality=q, **({"exif": exif} if exif else {})); return b.getvalue()
+
+
+def test_capa3_entrega_el_jpeg_byte_a_byte():
+    import hashlib
+
+    from backend.app.capa3_preproceso import preparar
+    for q in (95, 85, 75):
+        data = _jpeg_bytes(700, 900, q)
+        jpeg, pre = preparar(data, 25 * 1024 * 1024)
+        assert jpeg is data or jpeg == data
+        assert pre["jpeg_intacto"] and pre["sha256_enviado"] == pre["sha256_original"] == hashlib.sha256(data).hexdigest()
+
+
+def test_capa3_reduce_mas_de_4000_px_y_recalcula_el_hash():
+    import hashlib
+
+    from backend.app.capa3_preproceso import preparar
+    data = _jpeg_bytes(5000, 300)
+    jpeg, pre = preparar(data, 25 * 1024 * 1024)
+    assert pre["reescalado"] and pre["convertido_a_jpeg95"] and not pre["jpeg_intacto"]
+    assert pre["sha256_enviado"] == hashlib.sha256(jpeg).hexdigest() != pre["sha256_original"]
+
+
+def test_revision_de_origen_por_metadatos():
+    from PIL import Image
+
+    from backend.app.capa3_preproceso.origen import revisar_origen
+    ex = Image.Exif(); ex[271] = "Canon"; ex[272] = "EOS"; ex[305] = "Adobe Photoshop 25.0"
+    o = revisar_origen(_jpeg_bytes(700, 900, 95, exif=ex.tobytes()))
+    codigos = {i["codigo"] for i in o["indicios"]}
+    assert o["estado"] == "aviso" and "EDITOR_DECLARADO" in codigos and not o["canal_mensajeria"]
+    o = revisar_origen(_jpeg_bytes(500, 400, 75))     # patrón de WhatsApp: calidad 75 y lado < 600
+    assert o["canal_mensajeria"] and {"REGRABADO_O_MENSAJERIA", "SIN_DATOS_DE_CAMARA"} <= {i["codigo"] for i in o["indicios"]}
+    o = revisar_origen(_jpeg_bytes(700, 900, 95))
+    assert o["estado"] == "ok" and not o["canal_mensajeria"]
+
+
+def test_mensajeria_nunca_se_muestra_como_sin_evidencia():
+    from backend.app.capa6_presentacion.interpretacion import interpretar
+    res = {"decision": "SIN_EVIDENCIA", "doc_score": 0.1, "n_regions": 0, "regions": [],
+           "calibracion": {"doc_threshold_fpr5": 0.895, "pixel_threshold": 0.65},
+           "capture": {"jpeg_quality_est": 75, "sharpness_lapvar": 900, "height": 767, "width": 500,
+                       "canal_mensajeria": True, "captura_degradada": True}, "preproceso": {}, "context_module": {}}
+    i = interpretar(res, {})
+    assert i["categoria"] == "CONSIDERACIONES" and i["termino"].startswith("Sin hallazgos concluyentes")
+    assert "regrabado" in i["motivos_consideracion"]
+    assert any("archivo original" in r for r in i["recomendaciones"])

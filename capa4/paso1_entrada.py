@@ -1,8 +1,12 @@
+# CAPA: 4 · Análisis · paso 1 (entrada)
 """Paso 1 · entrada: bytes -> bytes verificados y SHA-256 recalculado.
 
 La Capa 4 recibe JPEG tal como debe analizarse: no recorta, no endereza, no re-escala ni convierte
 formatos (eso lo hace la Capa 3 y lo declara en `preproceso`). Si algo no cumple el contrato se
 rechaza con ERROR_ENTRADA y el documento no se procesa.
+
+Desde el 11-dic el SHA-256 es obligatorio (exigir_sha256): la Capa 3 lo calcula sobre los mismos bytes que
+envía; si falta o no coincide, hubo un cambio (o un regrabado oculto) entre capas.
 """
 from __future__ import annotations
 
@@ -29,6 +33,9 @@ def validar_entrada(jpeg: bytes, cfg: Config, sha256_esperado: str | None = None
         raise ErrorEntrada("La Capa 4 solo recibe JPEG (cabecera FF D8). Otros formatos se convierten antes, "
                            "en el preprocesamiento.")
     sha = sha256_bytes(jpeg)
+    if cfg.exigir_sha256 and not (sha256_esperado or "").strip():
+        raise ErrorEntrada("Falta sha256_original: la Capa 3 debe declarar el SHA-256 de los bytes que envía "
+                           "(exigir_sha256).")
     if sha256_esperado and sha256_esperado.strip().lower() != sha:
         raise ErrorEntrada("El SHA-256 recibido no coincide con el de la imagen: la imagen cambió en el camino.")
     try:

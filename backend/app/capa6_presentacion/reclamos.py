@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (reglas de reclamos de clientes)
 """Capa 6 · reglas del módulo de reclamos de clientes (tickets): catálogos, plazo, prioridad de la bandeja y
 texto de la respuesta al cliente. La API HTTP está en routers/reclamos.py.
 

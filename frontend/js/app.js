@@ -1,8 +1,9 @@
+/* CAPA: 6 · Presentación (interfaz) · también 1 (instrucciones de captura) y 2 (subida) */
 /* ForenseDOC · interfaz (sin framework, sin compilación). */
 (() => {
 'use strict';
 
-// ---------------------------------------------------------------- utilidades
+// ---------------------------------------------------------------- utilidades · CAPA Transversal
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -142,7 +143,7 @@ function mostrarClave(usuario, clave) {
   $('[data-copiar]').onclick = () => navigator.clipboard?.writeText(clave).then(() => toast('Copiada al portapapeles.'));
 }
 
-// ---------------------------------------------------------------- sesión
+// ---------------------------------------------------------------- sesión · CAPA Transversal (autenticación)
 function guardarSesion(token, yo) { S.token = token; S.yo = yo; sessionStorage.setItem('fd_token', token); }
 async function cerrarSesion(silencioso = false) {
   if (!silencioso && S.token) { try { await api('/api/auth/salir', { metodo: 'POST' }); } catch {} }
@@ -204,7 +205,7 @@ function vistaIngreso() {
   };
 }
 
-// ---------------------------------------------------------------- marco
+// ---------------------------------------------------------------- marco · CAPA 6
 const RUTAS = [
   { id: 'panel', t: 'Panel', g: 'Trabajo', p: 'panel.ver' },
   { id: 'nuevo', t: 'Nuevo análisis', g: 'Trabajo', p: 'analisis.crear' },
@@ -258,7 +259,7 @@ function estadoAnalisis(a) {
   return `<span class="est proc">${a.estado === 'EN_COLA' ? 'En cola' : 'Procesando'}</span>`;
 }
 
-// ---------------------------------------------------------------- panel
+// ---------------------------------------------------------------- panel · CAPA 6
 async function vistaPanel() {
   const v = marco('panel', 'Trabajo', 'Panel', botonNuevo());
   v.innerHTML = '<div class="esqueleto" style="height:110px"></div>';
@@ -312,7 +313,7 @@ async function vistaPanel() {
   if (d.pendientes_validacion && puede('analisis.validar')) { const n = $('#n-pend'); n.textContent = d.pendientes_validacion; n.classList.remove('oculto'); }
 }
 
-// ---------------------------------------------------------------- nuevo análisis
+// ---------------------------------------------------------------- nuevo análisis · CAPA 1 (instrucciones de captura) y 2 (subida)
 async function vistaNuevo() {
   const v = marco('nuevo', 'Trabajo', 'Nuevo análisis');
   let op, est;
@@ -350,7 +351,7 @@ async function vistaNuevo() {
     <aside>
       <section class="hoja"><div class="hoja-cab"><h3>Protocolo</h3></div><div class="hoja-cuerpo">
         <ol class="pasos">
-          <li><div><b>Preservación</b><span>Se registra el SHA-256 del archivo original; nunca se modifica.</span></div></li>
+          <li><div><b>Preservación</b><span>Se registra el SHA-256 del original y se revisan sus metadatos; un JPEG pasa a la red byte a byte, sin regrabar.</span></div></li>
           <li><div><b>Decodificación</b><span>RGB, coeficientes DCT del JPEG y tabla de cuantización.</span></div></li>
           <li><div><b>Captura</b><span>Nitidez, ruido y compresión: ¿la imagen es fiable?</span></div></li>
           <li><div><b>Red FFDN</b><span>Mapa por píxel en ventanas de 512 px alineadas a la rejilla JPEG.</span></div></li>
@@ -359,6 +360,7 @@ async function vistaNuevo() {
           <li><div><b>Veredicto</b><span>Término, certeza y recomendación. El dictamen final es humano.</span></div></li>
         </ol>
       </div></section>
+      <div class="aviso-caja" style="margin-top:16px;font-size:13px"><b>Use el archivo original de la cámara</b>: de frente, completo y sin filtros. No una captura de pantalla ni un reenvío por mensajería: la recompresión borra las huellas de edición (el acierto baja de 0,90 a 0,53).</div>
       <div style="margin-top:16px">${chip}</div>
       <button class="btn primario ancho" style="margin-top:16px" type="submit" id="b-enviar" disabled>Analizar documento</button>
       <p style="font-size:12.5px;color:var(--grafito);margin:10px 2px">El documento se procesa en este servidor. No se envía a servicios externos.</p>
@@ -395,7 +397,29 @@ async function vistaNuevo() {
   };
 }
 
-// ---------------------------------------------------------------- resultado
+// ---------------------------------------------------------------- revisión de origen (Capa 3) · CAPA 3 (mostrada en la 6)
+function bloqueOrigen(o, margen = 20) {
+  if (!o || o.estado === 'no_legible') return '';
+  const ex = o.exif || {}, cam = [ex.fabricante, ex.modelo].filter(Boolean).join(' ');
+  const avisos = (o.indicios || []).filter(x => x.nivel === 'aviso'), info = (o.indicios || []).filter(x => x.nivel !== 'aviso');
+  const cab = avisos.length
+    ? `<div class="aviso-caja"><b>Archivo con señales de haber pasado por otras manos.</b> Son indicios de los metadatos y la compresión: no deciden el veredicto.</div>`
+    : `<div class="aviso-caja ok" style="border-color:var(--bosque)"><b>Sin señales en los metadatos.</b> Calidad JPEG y tamaño compatibles con un archivo original.</div>`;
+  return `<section class="hoja" style="margin-top:${margen}px"><div class="hoja-cab"><h3>Revisión del archivo</h3><span class="mono" style="font-size:12px;color:var(--grafito)">Capa 3 · metadatos</span></div><div class="hoja-cuerpo">
+    ${cab}
+    <dl class="kv" style="margin-top:10px">
+      <dt>Formato</dt><dd>${esc(o.formato || '—')} · ${o.ancho}×${o.alto} px</dd>
+      <dt>Calidad JPEG</dt><dd>${o.calidad_jpeg_est != null ? '≈ ' + num(o.calidad_jpeg_est, 0) : '—'}${o.canal_mensajeria ? ' · <b style="color:var(--ambar)">regrabado o mensajería</b>' : ''}</dd>
+      <dt>Cámara</dt><dd>${esc(cam || 'sin datos')}</dd>
+      <dt>Programa</dt><dd>${esc(ex.software || 'sin datos')}</dd>
+      <dt>Fechas</dt><dd>captura ${esc(ex.fecha_captura || '—')} · modificación ${esc(ex.fecha_modificacion || '—')}</dd>
+    </dl>
+    ${avisos.length ? `<ul class="lista-puntos aviso">${avisos.map(x => `<li>${esc(x.texto)}</li>`).join('')}</ul>` : ''}
+    ${info.length ? `<ul class="lista-puntos">${info.map(x => `<li>${esc(x.texto)}</li>`).join('')}</ul>` : ''}
+  </div></section>`;
+}
+
+// ---------------------------------------------------------------- resultado · CAPA 6 (veredicto de la Capa 4)
 async function vistaAnalisis(id) {
   const v = marco('historial', 'Expediente', 'Cargando…');
   let a;
@@ -414,7 +438,8 @@ async function vistaAnalisis(id) {
   if (a.estado === 'EN_COLA' || a.estado === 'PROCESANDO') {
     v.innerHTML = meta + `<section class="hoja proceso"><div class="escaner">${'<div class="l"></div>'.repeat(9)}</div>
       <h3>${a.estado === 'EN_COLA' ? 'En cola de análisis' : 'Analizando el documento'}</h3>
-      <p style="color:var(--grafito);margin:0">Red FFDN, regiones, contexto y lectura del texto del comprobante. ${a.en_cola > 1 ? `Hay ${a.en_cola} documentos en cola.` : 'Suele tardar unos segundos con GPU.'}</p></section>`;
+      <p style="color:var(--grafito);margin:0">Red FFDN, regiones, contexto y lectura del texto del comprobante. ${a.en_cola > 1 ? `Hay ${a.en_cola} documentos en cola.` : 'Suele tardar unos segundos con GPU.'}</p></section>
+      ${bloqueOrigen(a.revision_origen)}`;
     clearInterval(S.timer);
     S.timer = setInterval(async () => {
       try { const n = await api('/api/analisis/' + id); if (n.estado !== a.estado) { clearInterval(S.timer); vistaAnalisis(id); } } catch { clearInterval(S.timer); }
@@ -424,7 +449,8 @@ async function vistaAnalisis(id) {
   if (a.estado === 'ERROR') {
     v.innerHTML = meta + `<section class="hoja"><div class="hoja-cuerpo"><div class="aviso-caja mal"><b>No analizable.</b> ${esc(a.error)}</div>
       <p>El documento no se procesó; esto no equivale a «sin evidencia». Revise el archivo y vuelva a intentarlo.</p>
-      ${puede('analisis.crear') ? '<a class="btn" href="#/nuevo">Nuevo análisis</a>' : ''}</div></section>`;
+      ${puede('analisis.crear') ? '<a class="btn" href="#/nuevo">Nuevo análisis</a>' : ''}</div></section>
+      ${bloqueOrigen(a.revision_origen)}`;
     return;
   }
   const r = a.resultado, i = a.interpretacion, c = i.certeza, n = CAT[i.categoria]?.n || 'neutro';
@@ -472,13 +498,14 @@ async function vistaAnalisis(id) {
         <ul class="lista-puntos">${i.recomendaciones.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></section>
       ${i.consideraciones.length ? `<section class="hoja" style="margin-top:20px"><div class="hoja-cab"><h3>Consideraciones</h3></div><div class="hoja-cuerpo" style="padding-top:6px">
         <ul class="lista-puntos aviso">${i.consideraciones.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></section>` : ''}
+      ${bloqueOrigen(a.revision_origen)}
       <section class="hoja" style="margin-top:20px"><details class="plegable hoja-cuerpo" style="padding-top:4px;padding-bottom:4px"><summary>Anexo técnico</summary>
         <dl class="kv" style="grid-template-columns:1fr;padding-bottom:14px">
           <dt>SHA-256 original</dt><dd>${esc(r.sha256_original)}</dd><dt>SHA-256 analizado</dt><dd>${esc(r.sha256_analizado)}</dd>
           <dt>Imagen</dt><dd>${r.ancho}×${r.alto} px · ${esc(r.preproceso.formato_original)}${r.preproceso.convertido_a_jpeg95 ? ' → JPEG 95' : ''}${r.preproceso.reescalado ? ' · reducida ×' + r.preproceso.reescalado : ''}</dd>
           <dt>Modelo</dt><dd>${esc(r.model_version)}</dd>
           <dt>Calibración</dt><dd>T ${r.calibracion.temperature} · píxel ${r.calibracion.pixel_threshold} · documento ${r.calibracion.umbral_origen === 'operativo' ? r.calibracion.doc_threshold_aplicado + ' (operativo; calibrado ' + r.calibracion.doc_threshold_fpr5 + ')' : r.calibracion.doc_threshold_fpr5}${r.calibracion.calibrada ? '' : ' · SIN CALIBRAR'}</dd>
-          <dt>Captura</dt><dd>nitidez ${num(r.capture.sharpness_lapvar, 0)} · ruido ${num(r.capture.noise_std, 1)} · JPEG≈${num(r.capture.jpeg_quality_est, 0)} · BAG ${num(r.capture.bag_residual, 2)}${r.capture.captura_degradada ? ' · DEGRADADA' : ''}</dd>
+          <dt>Captura</dt><dd>nitidez ${num(r.capture.sharpness_lapvar, 0)} · ruido ${num(r.capture.noise_std, 1)} · JPEG≈${num(r.capture.jpeg_quality_est, 0)} · BAG ${num(r.capture.bag_residual, 2)}${r.capture.canal_mensajeria ? ' · MENSAJERÍA/REGRABADO' : ''}${r.capture.captura_degradada ? ' · DEGRADADA' : ''}</dd>
           <dt>Ejecución</dt><dd>${esc(r.dispositivo)}${r.pico_gpu_gib ? ' · ' + r.pico_gpu_gib + ' GiB pico' : ''} · ${r.geometria.ventanas} ventana(s) de ${r.geometria.tile} px · ${r.tiempo_ms} ms · DCT ${r.dct_real_jpeg ? 'del flujo JPEG' : 'recalculada'}</dd>
           ${a.observaciones ? `<dt>Observaciones</dt><dd style="font-family:var(--sans)">${esc(a.observaciones)}</dd>` : ''}
         </dl></details></section>
@@ -528,7 +555,7 @@ function pintarValidacion(a) {
   };
 }
 
-// ---------------------------------------------------------------- historial
+// ---------------------------------------------------------------- historial · CAPA 6
 async function vistaHistorial(params) {
   const v = marco('historial', 'Trabajo', 'Historial de revisiones', botonNuevo());
   const q = Object.assign({ pagina: 1 }, params);
@@ -564,7 +591,7 @@ async function vistaHistorial(params) {
   $$('[data-p]', v).forEach(b => b.onclick = () => { p.set('pagina', b.dataset.p); location.hash = '#/historial?' + p; });
 }
 
-// ---------------------------------------------------------------- piezas comunes de evidencia
+// ---------------------------------------------------------------- piezas comunes de evidencia · CAPA 6
 const RES = { PROCEDE: { t: 'Procede', n: 'bajo' }, NO_PROCEDE: { t: 'No procede', n: 'alto' }, FALTA_INFO: { t: 'Falta información', n: 'medio' } };
 const RES_AYUDA = {
   PROCEDE: 'El comprobante sustenta el reclamo: no está alterado o la alteración no cambia su contenido.',
@@ -644,7 +671,7 @@ function visorEvidencia(v, imgs, base) {
   ver(vistas[0][0]);
 }
 
-// ---------------------------------------------------------------- ayuda al revisor (lógica del sistema del equipo)
+// ---------------------------------------------------------------- ayuda al revisor (lógica del sistema del equipo) · CAPA 6
 // Lo que encontró el sistema, dicho en palabras: no decide, indica qué mirar.
 function bloqueRevisor(rv) {
   if (!rv) return '';
@@ -775,7 +802,7 @@ function activarAsistente(urlPedir, urlDetalle, x) {
   if (x.asistente && x.asistente.estado === 'PENDIENTE') setTimeout(refrescar, 3000);
 }
 
-// ---------------------------------------------------------------- reclamos · bandeja
+// ---------------------------------------------------------------- reclamos · bandeja · CAPA 6
 async function vistaReclamos(params) {
   const acciones = (puede('reclamos.registrar') ? `<button class="btn primario" id="b-reg">${I.reclamos.replace('<svg', '<svg width="16" height="16"')}Registrar reclamo</button>` : '')
     + `<a class="btn fantasma" href="#/portal" target="_blank" rel="noopener">${I.externo}Portal de clientes</a>`;
@@ -869,7 +896,7 @@ async function abrirRegistro() {
   };
 }
 
-// ---------------------------------------------------------------- reclamos · atención
+// ---------------------------------------------------------------- reclamos · atención · CAPA 6
 async function vistaReclamo(id) {
   const v = marco('reclamos', 'Reclamo de cliente', 'Cargando…');
   let r;
@@ -1017,7 +1044,7 @@ function pintarAtencion(r) {
 }
 const SUGERIDA = { FRAUDE_CONFIRMADO: 'NO_PROCEDE', ALTERACION_NO_FRAUDULENTA: 'PROCEDE', SIN_ALTERACION: 'PROCEDE', NO_CONCLUYENTE: 'FALTA_INFO' };
 
-// ---------------------------------------------------------------- portal de clientes (público)
+// ---------------------------------------------------------------- portal de clientes (público) · CAPA 1 y 2 (el cliente envía su comprobante)
 async function vistaPortal(modo) {
   document.title = 'Reclamos · ForenseDOC';
   let op;
@@ -1029,7 +1056,7 @@ async function vistaPortal(modo) {
       <div>
         <h1>Presente su reclamo con su comprobante.</h1>
         <p>Adjunte la foto de su boleta o factura y cuéntenos qué pasó. Verificamos el comprobante y le respondemos por correo${op ? ` en un plazo máximo de ${op.plazo_dias} días` : ''}.</p>
-        <ol class="pasos-portal"><li><span><b>Adjunte</b> la foto del comprobante completo, de frente y sin filtros.</span></li>
+        <ol class="pasos-portal"><li><span><b>Adjunte</b> la foto del comprobante completo, de frente y sin filtros. Envíe el archivo original de la cámara: no una captura de pantalla ni un reenvío por mensajería.</span></li>
           <li><span><b>Guarde</b> el código de su reclamo.</span></li><li><span><b>Consulte</b> el estado aquí con su código y su correo.</span></li></ol>
       </div>
       <div class="acceso-pie"><span>¿Es personal? <a href="#/ingreso" style="color:#e9e4d8">Ingresar al laboratorio</a></span><span>Sus datos se usan solo para atender este reclamo.</span></div>
@@ -1080,7 +1107,7 @@ async function vistaPortal(modo) {
   };
 }
 
-// ---------------------------------------------------------------- usuarios
+// ---------------------------------------------------------------- usuarios · CAPA Transversal
 async function vistaUsuarios() {
   const v = marco('usuarios', 'Administración', 'Usuarios', puede('usuarios.gestionar') ? '<button class="btn primario" id="b-nuevo-u">Nuevo usuario</button>' : '');
   let us, roles;
@@ -1128,7 +1155,7 @@ async function vistaUsuarios() {
   });
 }
 
-// ---------------------------------------------------------------- perfiles
+// ---------------------------------------------------------------- perfiles · CAPA Transversal
 async function vistaPerfiles(selId) {
   const gest = puede('roles.gestionar');
   const v = marco('perfiles', 'Administración', 'Perfiles y permisos', gest ? '<button class="btn primario" id="b-nuevo-r">Nuevo perfil</button>' : '');
@@ -1172,7 +1199,7 @@ async function vistaPerfiles(selId) {
   const bn = $('#b-nuevo-r'); if (bn) bn.onclick = () => pintar(true);
 }
 
-// ---------------------------------------------------------------- auditoría
+// ---------------------------------------------------------------- auditoría · CAPA Transversal
 async function vistaAuditoria(params) {
   const v = marco('auditoria', 'Administración', 'Auditoría');
   const q = Object.assign({ pagina: 1 }, params);
@@ -1197,7 +1224,7 @@ async function vistaAuditoria(params) {
   $$('[data-p]', v).forEach(b => b.onclick = () => { p.set('pagina', b.dataset.p); location.hash = '#/auditoria?' + p; });
 }
 
-// ---------------------------------------------------------------- sistema
+// ---------------------------------------------------------------- sistema · CAPA Transversal (estado de la Capa 4)
 async function vistaSistema() {
   const v = marco('sistema', 'Administración', 'Sistema y modelo');
   let s;
@@ -1221,7 +1248,12 @@ async function vistaSistema() {
       ${fila('Perfil', s.perfil === 'capa4_afinado' ? 'FFDN afinada RTM (Capa 4)' : s.perfil === 'tdoc_base' ? 'FFDN base TDOC' : 'sin pesos')}
       ${fila('Estado', s.cargado ? 'cargado en memoria' : 'se carga con el primer análisis')}
       ${fila('Versión', esc(s.model_version))}
-      ${fila('Calibración', s.calibracion?.temperature != null ? `T ${s.calibracion.temperature} · píxel ${s.calibracion.pixel_threshold} · doc ${s.calibracion.doc_threshold_fpr5}${s.umbral_operativo != null ? ' · umbral operativo ' + s.umbral_operativo : ''}` : '—')}
+      ${fila('Calibración', s.calibracion?.temperature != null ? `T ${s.calibracion.temperature} · píxel ${s.calibracion.pixel_threshold}` : '—')}
+      ${fila('Umbral documental', s.calibracion?.doc_threshold_fpr5 == null ? '—' : s.umbral_operativo != null
+        ? `operativo ${num(s.umbral_operativo, 3)} (calibrado ${num(s.calibracion.doc_threshold_fpr5, 3)}) · FPR estimada ${num(s.umbral_justificacion?.fpr_estimada_pct, 1)} %`
+        : `calibrado ${num(s.calibracion.doc_threshold_fpr5, 3)} · FPR ${num(s.umbral_justificacion?.calibrado_fpr_pct, 1)} %`)}
+      ${s.umbral_justificacion ? `<p style="font-size:12.5px;color:var(--grafito);margin:4px 0 8px">Según la ${esc(s.umbral_justificacion.fuente)}: ${num(s.umbral_justificacion.fpr_estimada_pct, 1)} % de auténticos a revisión y ${num(s.umbral_justificacion.alterados_senalados_pct, 0)} % de alterados señalados (calibrado: ${num(s.umbral_justificacion.calibrado_fpr_pct, 1)} % / ${num(s.umbral_justificacion.calibrado_alterados_pct, 0)} %). ${esc(s.umbral_justificacion.nota)}</p>` : ''}
+      ${(s.entradas_degradadas || []).length ? fila('Entradas degradadas por canal', s.entradas_degradadas.map(e => `${esc(e.origen)}: ${e.degradadas}/${e.total} (${num((e.fraccion_degradadas || 0) * 100, 0)} %) · mensajería ${e.mensajeria}`).join('<br>')) : ''}
       ${fila('Lectura DCT', s.jpegio ? `coeficientes reales (${esc(s.lector_dct || 'jpegio')})` : 'recalculada por bloques')}${fila('Análisis en cola', s.cola)}
       ${s.ocr ? fila('Lectura del comprobante', s.ocr.disponible ? esc(s.ocr.motor) : 'OCR no instalado') : ''}
       ${s.asistente_ia ? fila('Segunda lectura con IA', s.asistente_ia.disponible ? `${esc(s.asistente_ia.modelo)} · lista` : `no disponible · ${esc(s.asistente_ia.motivo)}`) : ''}
@@ -1248,7 +1280,7 @@ async function vistaSistema() {
   if (s.descarga.activa) seguir();
 }
 
-// ---------------------------------------------------------------- cuenta
+// ---------------------------------------------------------------- cuenta · CAPA Transversal
 function vistaCuenta() {
   const forzado = S.yo.debe_cambiar_clave;
   const v = forzado ? null : marco('', 'Mi cuenta', esc(S.yo.nombre));
@@ -1275,7 +1307,7 @@ function vistaCuenta() {
   };
 }
 
-// ---------------------------------------------------------------- enrutador
+// ---------------------------------------------------------------- enrutador · CAPA 6
 async function enrutar() {
   clearInterval(S.timer); liberarUrls();
   if (location.hash.startsWith('#/portal')) { vistaPortal(location.hash.startsWith('#/portal/consulta') ? 'consulta' : 'nuevo'); return; }

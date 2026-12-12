@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (enlace de la aplicación con el paquete capa4)
 """Enlace de la aplicación con la Capa 4: una instancia por proceso (la red queda residente en la GPU)
 y la descarga de los pesos públicos en segundo plano.
 

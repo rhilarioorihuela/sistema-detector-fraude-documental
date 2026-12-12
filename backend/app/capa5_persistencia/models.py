@@ -1,3 +1,4 @@
+# CAPA: 5 · Persistencia (modelo de datos)
 """Modelo de datos: usuarios, perfiles (roles), permisos, análisis, validaciones y auditoría."""
 from __future__ import annotations
 
@@ -86,6 +87,7 @@ class Analisis(Base):
     f1: Mapped[float | None] = mapped_column(Float, nullable=True)
     n_regiones: Mapped[int | None] = mapped_column(Integer, nullable=True)
     captura_degradada: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    canal_mensajeria: Mapped[bool | None] = mapped_column(Boolean, nullable=True)   # capture.canal_mensajeria (11-dic)
     model_version: Mapped[str | None] = mapped_column(String(160), nullable=True)
     perfil_modelo: Mapped[str | None] = mapped_column(String(40), nullable=True)
     dispositivo: Mapped[str | None] = mapped_column(String(20), nullable=True)

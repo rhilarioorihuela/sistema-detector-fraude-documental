@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (extra: niveles internos para el informe)
 """Extra del producto · inspección de los niveles internos de la Capa 4, para el informe de auditoría.
 
 Reúne, con lo que el análisis YA calculó (no repite la inferencia ni cambia el veredicto), lo que la

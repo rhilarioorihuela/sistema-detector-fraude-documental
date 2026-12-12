@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis · paso 7 · módulo 4 (veredicto)
 """Paso 7 · módulo 4 (veredicto calibrado).
 
 * doc_score = máxima probabilidad de la RED entre las regiones, SIN mezclar con el contexto

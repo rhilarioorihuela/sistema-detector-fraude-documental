@@ -1,3 +1,4 @@
+# CAPA: 5 · Persistencia (archivos de cada análisis)
 """Capa 5 · almacén de archivos de cada análisis: datos/analisis/<código>/
 
     entrada.<ext>        archivo original tal como llegó (su SHA-256 queda en la base)

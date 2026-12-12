@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (API de reclamos) · también 2 (portal y tienda)
 """API de reclamos de clientes (tickets): portal público, registro en tienda, bandeja, atención e informes.
 Las reglas del módulo (catálogos, plazo, prioridad, texto de respuesta) están en capa6_presentacion/reclamos.py.
 """
@@ -138,12 +139,14 @@ def _limitar(ip: str, maximo: int = 6, ventana: int = 600) -> None:
         lista.append(ahora); _intentos[ip] = lista
 
 
+# CAPA 2 · Ingesta: portal público de clientes
 @router.get("/portal/info")
 def portal_info():
     return {"activo": PORTAL_ACTIVO, "tipos": TIPOS, "max_mb": MAX_SUBIDA_MB, "extensiones": sorted(EXT),
             "plazo_dias": PLAZO_DIAS}
 
 
+# CAPA 2 · Ingesta: el cliente envía su comprobante (portal público)
 @router.post("/portal/reclamos", status_code=201)
 async def portal_presentar(request: Request, comprobante: UploadFile = File(...), cliente_nombre: str = Form(...),
                            cliente_correo: str = Form(...), cliente_documento: str = Form(""),
@@ -168,6 +171,7 @@ class Consulta(BaseModel):
     correo: str = Field(max_length=254)
 
 
+# CAPA 6 · Presentación: el cliente consulta su reclamo
 @router.post("/portal/consulta")
 def portal_consulta(d: Consulta, request: Request, db: Session = Depends(get_db)):
     _limitar("consulta:" + ip_de(request), maximo=20)
@@ -182,12 +186,14 @@ def portal_consulta(d: Consulta, request: Request, db: Session = Depends(get_db)
 
 
 # ---------------------------------------------------------------- personal
+# CAPA 2 · Ingesta: opciones del registro en tienda
 @router.get("/reclamos/opciones")
 def opciones(_: Usuario = Depends(requiere("reclamos.ver"))):
     return {"tipos": TIPOS, "canales": CANALES, "resoluciones": RESOLUCIONES, "sugerida": SUGERIDA,
             "dictamenes": DICTAMENES, "max_mb": MAX_SUBIDA_MB, "extensiones": sorted(EXT), "plazo_dias": PLAZO_DIAS}
 
 
+# CAPA 2 · Ingesta: registro en tienda
 @router.post("/reclamos", status_code=201)
 async def registrar(request: Request, comprobante: UploadFile = File(...), cliente_nombre: str = Form(...),
                     cliente_correo: str = Form(...), cliente_documento: str = Form(""), tipo_reclamo: str = Form("OTRO"),
@@ -198,6 +204,7 @@ async def registrar(request: Request, comprobante: UploadFile = File(...), clien
     return {"id": r.id, "codigo": r.codigo}
 
 
+# CAPA 6 · Presentación: bandeja
 @router.get("/reclamos")
 def listar(estado: str | None = None, q: str | None = None, resolucion: str | None = None, tipo: str | None = None,
            pagina: int = 1, por_pagina: int = 25, _: Usuario = Depends(requiere("reclamos.ver")),
@@ -243,6 +250,7 @@ def _historial(db: Session, r: Reclamo) -> list[dict]:
             for x in filas]
 
 
+# CAPA 6 · Presentación: atención del reclamo
 @router.get("/reclamos/{rid}")
 def detalle(rid: int, u: Usuario = Depends(requiere("reclamos.ver")), db: Session = Depends(get_db)):
     r = _obtener(db, rid)
@@ -278,6 +286,7 @@ def detalle(rid: int, u: Usuario = Depends(requiere("reclamos.ver")), db: Sessio
     return out
 
 
+# CAPA 6 · Presentación: segunda lectura con Claude
 @router.post("/reclamos/{rid}/asistente")
 def pedir_asistente(rid: int, request: Request, u: Usuario = Depends(requiere("reclamos.atender")),
                     db: Session = Depends(get_db)):
@@ -290,6 +299,7 @@ def pedir_asistente(rid: int, request: Request, u: Usuario = Depends(requiere("r
     return {"ok": True}
 
 
+# CAPA 5 · Persistencia: imágenes del reclamo
 @router.get("/reclamos/{rid}/imagen/{nombre}")
 def imagen(rid: int, nombre: str, _: Usuario = Depends(requiere("reclamos.ver")), db: Session = Depends(get_db)):
     r = _obtener(db, rid)
@@ -309,6 +319,7 @@ class Atencion(BaseModel):
     respuesta: str = Field(min_length=20, max_length=8000)
 
 
+# CAPA 6 · Presentación: dictamen y resolución (se guarda en la Capa 5)
 @router.post("/reclamos/{rid}/atender")
 def atender(rid: int, d: Atencion, request: Request, u: Usuario = Depends(requiere("reclamos.atender")),
             db: Session = Depends(get_db)):
@@ -346,6 +357,7 @@ def atender(rid: int, d: Atencion, request: Request, u: Usuario = Depends(requie
     return {"ok": True}
 
 
+# CAPA 6 · Presentación: informe del reclamo
 @router.get("/reclamos/{rid}/reporte.{fmt}")
 def reporte(rid: int, fmt: str, request: Request, u: Usuario = Depends(requiere("reclamos.ver", "reportes.descargar")),
             db: Session = Depends(get_db)):
@@ -365,6 +377,7 @@ def reporte(rid: int, fmt: str, request: Request, u: Usuario = Depends(requiere(
                     headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 
+# CAPA 6 · Presentación: resumen de la bandeja
 @router.get("/reclamos-resumen")
 def resumen(_: Usuario = Depends(requiere("reclamos.ver")), db: Session = Depends(get_db)):
     ahora = datetime.now(timezone.utc)

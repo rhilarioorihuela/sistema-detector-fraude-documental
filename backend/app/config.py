@@ -1,3 +1,4 @@
+# CAPA: Transversal · configuración común a todas las capas
 """Configuración por variables de entorno (Docker) con valores por defecto para Windows."""
 from __future__ import annotations
 

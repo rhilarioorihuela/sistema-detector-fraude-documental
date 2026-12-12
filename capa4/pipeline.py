@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (proceso de siete pasos)
 """Capa 4 · núcleo de análisis: un proceso de siete pasos fijos, sin entrenamiento en línea.
 
     1 entrada -> 2 decodificación -> 3 módulo 1 (captura) -> 4 módulo 3 (detector FFDN) ->

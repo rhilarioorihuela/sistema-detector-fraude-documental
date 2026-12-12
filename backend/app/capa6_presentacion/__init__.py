@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación
 """Capa 6 · presentación y decisión humana.
 
 Traduce el veredicto de la Capa 4 para el revisor y registra su decisión: interpretación (categoría,

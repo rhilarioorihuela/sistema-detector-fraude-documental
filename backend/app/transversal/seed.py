@@ -1,3 +1,4 @@
+# CAPA: Transversal · permisos, perfiles y administrador inicial
 """Catálogo de permisos, perfiles por defecto y administrador inicial."""
 from __future__ import annotations
 

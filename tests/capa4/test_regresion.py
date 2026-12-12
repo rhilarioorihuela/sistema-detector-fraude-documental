@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (prueba de regresión)
 """Prueba de regresión de la Capa 4 (especificación operativa v1, §7).
 
 Cinco boletas de demostración (3 alteradas, 2 auténticas) con el JSON de referencia guardado en
@@ -8,6 +9,7 @@ regresion/referencia.json. Criterio de paso: misma decisión, doc_score igual ±
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -41,11 +43,13 @@ def test_reproduce_la_referencia(capa4, doc):
     ref = json.loads(REFERENCIA.read_text(encoding="utf-8"))[doc]
     if ref["model_version"] != capa4.model_version():
         pytest.skip(f"la referencia es de {ref['model_version']}: regenerarla para {capa4.model_version()}")
-    r = capa4.analizar((RAIZ / "demo" / "boletas" / f"{doc}.jpg").read_bytes(), doc_id=doc)["resultado"]
+    b = (RAIZ / "demo" / "boletas" / f"{doc}.jpg").read_bytes()
+    r = capa4.analizar(b, doc_id=doc, sha256_esperado=hashlib.sha256(b).hexdigest())["resultado"]
     assert r["decision"] == ref["decision"]
     assert abs(r["doc_score"] - ref["doc_score"]) <= 0.01
     assert r["n_regions"] == ref["n_regions"]
     for a, b in zip(r["regions"], ref["regions"], strict=True):
         assert _iou(a["bbox"], b["bbox"]) > 0.9
     assert r["capture"]["captura_degradada"] == ref["captura_degradada"]
+    assert r["capture"]["canal_mensajeria"] == ref["canal_mensajeria"]   # 11-dic: calidad < 90 o lado < 600 px
     assert r["final_decision"] == "HUMANA"

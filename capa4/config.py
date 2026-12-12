@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (parámetros fijos, calibrados y por petición)
 """Parámetros de la Capa 4 en sus tres clases (especificación operativa v1, §5).
 
 * Fijos (código): ventana, solape, lado máximo de inferencia, área mínima de región, vecinas de
@@ -49,6 +50,7 @@ class Config:
     max_bytes: int = 25 * 1024 * 1024
     max_lado: int = 4000
     lado_min: int = 321                    # medido en la RTX 5060: con 320 px o menos la FPN de la FFDN falla
+    exigir_sha256: bool = True             # 11-dic: sin sha256_original no entra; False solo para pruebas
     # ---- configurables por petición: valores por defecto ----
     modo_contexto: str = "rescore"
     alpha: float = 0.5

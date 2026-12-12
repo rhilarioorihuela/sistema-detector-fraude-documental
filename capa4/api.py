@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (servicio HTTP del contrato, solo 127.0.0.1)
 """Servicio HTTP de la Capa 4 para integrarla con otros sistemas (contrato publicado).
 
     uvicorn capa4.api:app --host 127.0.0.1 --port 8000

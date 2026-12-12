@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (API de análisis) · también 2 (solicitud) y 5 (consulta)
 """API de análisis: solicitud (Capa 2), detalle y evidencia (Capas 5 y 6), validación humana, informes y panel."""
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..capa2_ingesta import cola
 from ..capa2_ingesta.recepcion import EXT, TIPOS_DOCUMENTO, leer_subida, modelo_listo, registrar_analisis
+from ..capa3_preproceso.origen import revisar_origen
 from ..capa5_persistencia import almacen
 from ..capa5_persistencia.db import get_db
 from ..capa5_persistencia.models import Analisis, Auditoria, Reclamo, Usuario, Validacion
@@ -40,11 +42,13 @@ def _obtener(db: Session, aid: int, u: Usuario) -> Analisis:
     return a
 
 
+# CAPA 2 · Ingesta: opciones de la subida
 @router.get("/analisis/opciones")
 def opciones(_: Usuario = Depends(requiere("analisis.crear"))):
     return {"tipos_documento": TIPOS_DOCUMENTO, "max_mb": MAX_SUBIDA_MB, "extensiones": sorted(EXT)}
 
 
+# CAPA 2 · Ingesta: recibe el archivo y lo encola (luego 3 → 4 → 6 → 5 en la cola)
 @router.post("/analisis", status_code=201)
 async def crear(request: Request, imagen: UploadFile = File(...), mascara: UploadFile | None = File(None),
                 tipo_documento: str = Form("Comprobante de pago"), referencia_caso: str = Form(""),
@@ -61,6 +65,7 @@ async def crear(request: Request, imagen: UploadFile = File(...), mascara: Uploa
     return {"id": a.id, "codigo": a.codigo, "en_cola": cola.pendientes()}
 
 
+# CAPA 5 · Persistencia → 6 · Presentación: historial
 @router.get("/analisis")
 def listar(estado: str | None = None, categoria: str | None = None, validacion: str | None = None,
            q: str | None = None, desde: str | None = None, hasta: str | None = None, solo_mios: bool = False,
@@ -90,6 +95,7 @@ def listar(estado: str | None = None, categoria: str | None = None, validacion: 
     return {"total": total, "pagina": pagina, "por_pagina": por_pagina, "items": [_resumen(a) for a in filas]}
 
 
+# CAPA 5 · Persistencia → 6 · Presentación: expediente (+ revisión de origen de la Capa 3)
 @router.get("/analisis/{aid}")
 def detalle(aid: int, u: Usuario = Depends(requiere_alguno("analisis.ver_propios", "analisis.ver_todos")),
             db: Session = Depends(get_db)):
@@ -117,11 +123,20 @@ def detalle(aid: int, u: Usuario = Depends(requiere_alguno("analisis.ver_propios
                                 if "analisis.validar" in p and a.usuario_id == u.id and v is None and a.estado == "COMPLETADO"
                                 else None)
     out["en_cola"] = cola.pendientes() if a.estado in ("EN_COLA", "PROCESANDO") else 0
+    # revisión de origen (Capa 3): visible desde que el archivo entra, sin esperar a la red
+    org = ((out["resultado"] or {}).get("preproceso") or {}).get("origen")
+    if org is None:
+        try:
+            org = revisar_origen(almacen.archivo_entrada(a.codigo).read_bytes())
+        except FileNotFoundError:
+            org = None
+    out["revision_origen"] = org
     out.update(revision.bloque(a, canal=rec.canal if rec else None, validacion=out["validacion"]))
     out["asistente_puede"] = "analisis.validar" in p and a.estado == "COMPLETADO"
     return out
 
 
+# CAPA 6 · Presentación: segunda lectura con Claude
 @router.post("/analisis/{aid}/asistente")
 def pedir_asistente(aid: int, request: Request, u: Usuario = Depends(requiere("analisis.validar")),
                     db: Session = Depends(get_db)):
@@ -135,6 +150,7 @@ def pedir_asistente(aid: int, request: Request, u: Usuario = Depends(requiere("a
     return {"ok": True}
 
 
+# CAPA 5 · Persistencia: figuras de evidencia
 @router.get("/analisis/{aid}/imagen/{nombre}")
 def imagen(aid: int, nombre: str, u: Usuario = Depends(requiere_alguno("analisis.ver_propios", "analisis.ver_todos")),
            db: Session = Depends(get_db)):
@@ -153,6 +169,7 @@ class ValidacionDatos(BaseModel):
     comentario: str = Field(default="", max_length=4000)
 
 
+# CAPA 6 · Presentación: decisión humana (se guarda en la Capa 5)
 @router.post("/analisis/{aid}/validacion")
 def validar(aid: int, d: ValidacionDatos, request: Request, u: Usuario = Depends(requiere("analisis.validar")),
             db: Session = Depends(get_db)):
@@ -174,6 +191,7 @@ def validar(aid: int, d: ValidacionDatos, request: Request, u: Usuario = Depends
     return {"ok": True}
 
 
+# CAPA 6 · Presentación: informe de auditoría PDF/HTML
 @router.get("/analisis/{aid}/reporte.{fmt}")
 def reporte(aid: int, fmt: str, request: Request, u: Usuario = Depends(requiere("reportes.descargar")),
             db: Session = Depends(get_db)):
@@ -193,6 +211,7 @@ def reporte(aid: int, fmt: str, request: Request, u: Usuario = Depends(requiere(
                     headers={"Content-Disposition": f'inline; filename="{nombre}"'})
 
 
+# CAPA 5 · Persistencia: eliminación
 @router.delete("/analisis/{aid}")
 def eliminar(aid: int, request: Request, u: Usuario = Depends(requiere("analisis.eliminar")), db: Session = Depends(get_db)):
     a = _obtener(db, aid, u)
@@ -207,6 +226,7 @@ def eliminar(aid: int, request: Request, u: Usuario = Depends(requiere("analisis
     return {"ok": True}
 
 
+# CAPA 6 · Presentación: panel
 @router.get("/panel")
 def panel(u: Usuario = Depends(requiere("panel.ver")), db: Session = Depends(get_db)):
     base = [] if "analisis.ver_todos" in u.permisos() else [Analisis.usuario_id == u.id]

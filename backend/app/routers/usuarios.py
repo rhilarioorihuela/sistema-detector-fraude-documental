@@ -1,3 +1,4 @@
+# CAPA: Transversal · usuarios, perfiles y permisos (API)
 """Módulo de usuarios, perfiles (roles) y permisos."""
 from __future__ import annotations
 

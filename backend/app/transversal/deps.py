@@ -1,3 +1,4 @@
+# CAPA: Transversal · permisos y auditoría de la API
 """Dependencias de la API: usuario autenticado, permisos requeridos y registro de auditoría."""
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (informe de auditoría PDF/HTML)
 """Informe de auditoría técnica del comprobante (PDF con ReportLab y HTML con Jinja), siete secciones:
 
   1 Proceso de análisis · 2 Identificación y cadena de custodia · 3 Análisis forense (Capa 4) ·
@@ -154,6 +155,24 @@ def contexto(a, eventos: list[dict], *, emitido_por: str = "", canal: str | None
         ("SHA-256 de la imagen analizada", (res or {}).get("sha256_analizado", "—"), True),
         ("Preproceso (Capa 3)", desc_pre, True),
     ]
+    if pre.get("sha256_enviado"):
+        t["custodia"].append(("Entrega a la Capa 4",
+                              "JPEG entregado byte a byte: el SHA-256 enviado coincide con el registrado al recibirlo"
+                              if pre.get("jpeg_intacto") else
+                              "Archivo regrabado por el preproceso (declarado); hash recalculado sobre los bytes enviados "
+                              f"{pre['sha256_enviado']}", True))
+    org = pre.get("origen") or {}
+    if org:
+        ex = org.get("exif") or {}
+        cam = " ".join(x for x in (ex.get("fabricante"), ex.get("modelo")) if x)
+        t["custodia"].append(("Revisión de origen (metadatos)",
+                              f"Cámara: {cam or 'sin datos'} · programa: {ex.get('software') or 'sin datos'} · "
+                              f"captura: {ex.get('fecha_captura') or '—'} · modificación: {ex.get('fecha_modificacion') or '—'} · "
+                              f"calidad JPEG ≈ {n(org.get('calidad_jpeg_est'), 0)} · "
+                              f"{'posible regrabado o mensajería' if org.get('canal_mensajeria') else 'sin señales de mensajería'}",
+                              True))
+        for ind in org.get("indicios") or []:
+            t["custodia"].append(("Indicio de origen" + (" (aviso)" if ind.get("nivel") == "aviso" else ""), ind["texto"], True))
     if a.observaciones:
         t["custodia"].append(("Observaciones", a.observaciones, True))
     if not res:
@@ -203,6 +222,7 @@ def contexto(a, eventos: list[dict], *, emitido_por: str = "", canal: str | None
             ("Residuo JPEG 95 medio", n(c["residuo_JPEG95_medio"], 3)),
             ("Fracción de bordes", pct(c["fraccion_bordes"], 3)),
             ("Iluminación media · rango", f"{n(cap.get('illum_mean'), 1)} · {n(cap.get('illum_range'), 1)}"),
+            ("Canal de mensajería / regrabado", "Sí (calidad < 90 o lado < 600 px)" if cap.get("canal_mensajeria") else "No"),
             ("Captura degradada", "Sí" if cap.get("captura_degradada") else "No"),
         ]
         t["qt"] = c.get("qt")
@@ -277,10 +297,10 @@ def contexto(a, eventos: list[dict], *, emitido_por: str = "", canal: str | None
     t["figs_pruebas"] = _figs(ev, ["ela.png", "ruido.png", "original.jpg"])
     q = cap.get("jpeg_quality_est")
     pr = [("Calidad JPEG estimada", n(q, 0),
-           "Alta: conserva las huellas de compresión" if q and q >= revision.CALIDAD_BAJA else
-           "Baja: la recompresión pudo borrar huellas; pida el original si hay dudas"),
+           "Alta: conserva las huellas de compresión" if q and q >= revision.CALIDAD_BAJA and not cap.get("canal_mensajeria") else
+           "Regrabado o mensajería: la recompresión borró huellas; pida el archivo original"),
           ("Nitidez (var. Laplaciano)", n(cap.get("sharpness_lapvar"), 0),
-           "Desenfocada: resultado menos fiable" if cap.get("captura_degradada") else "Adecuada (≥ 150)"),
+           "Desenfocada: resultado menos fiable" if (cap.get("sharpness_lapvar") or 999) < 150 else "Adecuada (≥ 150)"),
           ("Ruido (σ)", n(cap.get("noise_std"), 2), "Informativo: en papel térmico es normal 10–12"),
           ("Rejilla 8×8", n(cap.get("bag_residual"), 3),
            "Bloques JPEG visibles (> 1,1)" if (cap.get("bag_residual") or 0) > 1.1 else "Sin bloques marcados")]
@@ -786,7 +806,7 @@ def css_con_ambito(ambito: str = ".anexo") -> str:
     """Los estilos del informe limitados a un contenedor (para incrustar el anexo en otro HTML sin alterar su diseño)."""
     import re
     css = (Path(__file__).resolve().parent / "templates" / "_estilo_informe.html").read_text(encoding="utf-8")
-    css = css.replace("<style>", "").replace("</style>", "")
+    css = re.sub(r"\{#.*?#\}", "", css, flags=re.S).replace("<style>", "").replace("</style>", "")   # sin comentarios Jinja
 
     def prefijar(sel: str) -> str:
         out = []

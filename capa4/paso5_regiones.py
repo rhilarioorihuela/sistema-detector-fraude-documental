@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis · paso 5 (regiones)
 """Paso 5 · regiones: probabilidad -> máscara (umbral de píxel calibrado) y componentes conexas >= 16 px.
 
 Cada región lleva `score` = probabilidad media de la red dentro de ella (en la salida, `ffdn`).

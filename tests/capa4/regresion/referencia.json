@@ -15,8 +15,9 @@
     "ffdn": 0.9064026474952698
    }
   ],
-  "captura_degradada": false,
-  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+  "captura_degradada": true,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09",
+  "canal_mensajeria": true
  },
  "005_precio": {
   "doc_score": 0.8872395157814026,
@@ -34,8 +35,9 @@
     "ffdn": 0.8872395157814026
    }
   ],
-  "captura_degradada": false,
-  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+  "captura_degradada": true,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09",
+  "canal_mensajeria": true
  },
  "013_total": {
   "doc_score": 0.8006364107131958,
@@ -53,16 +55,18 @@
     "ffdn": 0.8006364107131958
    }
   ],
-  "captura_degradada": false,
-  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+  "captura_degradada": true,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09",
+  "canal_mensajeria": true
  },
  "good_002_autentica": {
   "doc_score": 0.0,
   "decision": "SIN_EVIDENCIA",
   "n_regions": 0,
   "regions": [],
-  "captura_degradada": false,
-  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+  "captura_degradada": true,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09",
+  "canal_mensajeria": true
  },
  "good_012_autentica": {
   "doc_score": 0.6762738823890686,
@@ -80,7 +84,8 @@
     "ffdn": 0.6762738823890686
    }
   ],
-  "captura_degradada": false,
-  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09"
+  "captura_degradada": true,
+  "model_version": "ffdn_oficial-B-it2000-s0-fusion_late-rescore0.5-cal2026-12-09",
+  "canal_mensajeria": true
  }
 }

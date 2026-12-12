@@ -1,3 +1,4 @@
+# CAPA: Transversal · contraseñas y tokens
 """Autenticación: contraseñas PBKDF2-SHA256 (600 000 iteraciones) y tokens JWT HS256."""
 from __future__ import annotations
 

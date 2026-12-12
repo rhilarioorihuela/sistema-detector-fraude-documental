@@ -1,3 +1,4 @@
+# CAPA: 5 · Persistencia (registro del veredicto)
 """Capa 5 · registro del veredicto en la base.
 
 Se guarda el JSON completo (no solo la decisión) junto con model_version: sin ella el veredicto no
@@ -19,6 +20,7 @@ def registrar(a: Analisis, res: dict, interpretacion: dict, lectura: dict | None
     a.decision = res["decision"]; a.doc_score = res["doc_score"]; a.n_regiones = res["n_regions"]
     a.categoria = interpretacion["categoria"]; a.termino = interpretacion["termino"]
     a.captura_degradada = bool(res["capture"].get("captura_degradada"))
+    a.canal_mensajeria = bool(res["capture"].get("canal_mensajeria"))   # el capture completo va en resultado_json
     a.certeza_pct = interpretacion["certeza"].get("certeza_pct"); a.certeza_fuente = interpretacion["certeza"]["fuente"]
     mi = res.get("metricas_referencia_imagen") or {}
     a.iou, a.f1 = mi.get("IoU"), mi.get("F1")

@@ -1,3 +1,4 @@
+# CAPA: Transversal · operación (arranque en Windows)
 # ForenseDOC · inicia el servidor en http://localhost:8000 (SQLite en datos\forensedoc.db)
 param([int]$Puerto = 8000)
 $ErrorActionPreference = 'Stop'

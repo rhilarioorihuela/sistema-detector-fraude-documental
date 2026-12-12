@@ -1,6 +1,7 @@
+# CAPA: 4 · Análisis (contrato de entrada 3→4 y salida 4→5/6)
 """Contratos de entrada (Capa 3 -> Capa 4) y de salida (Capa 4 -> Capas 5 y 6).
 
-Entrada (POST /analizar, JSON): doc_id e image_jpeg_b64 obligatorios; sha256_original, preproceso,
+Entrada (POST /analizar, JSON): doc_id, image_jpeg_b64 y sha256_original obligatorios (exigir_sha256); preproceso,
 opciones (modo_contexto, alpha, fpr_objetivo, umbral_documental) y devolver_mascara opcionales. Cualquier otro
 parámetro se ignora.
 
@@ -19,7 +20,7 @@ from .modulo4_veredicto import FINAL_DECISION
 
 OPCIONES_ADMITIDAS = ("modo_contexto", "alpha", "fpr_objetivo", "umbral_documental")
 CAMPOS_CAPTURA = ("jpeg_quality_est", "sharpness_lapvar", "noise_std", "illum_mean", "height", "width",
-                  "captura_degradada")
+                  "canal_mensajeria", "captura_degradada")
 CAMPOS_SALIDA = ("doc_id", "sha256_original", "model_version", "calibration", "capture", "doc_score", "decision",
                  "n_regions", "regions", "context_module", "final_decision", "dct_aproximada", "tiempo_ms")
 

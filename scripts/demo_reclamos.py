@@ -1,3 +1,4 @@
+# CAPA: 1 · Captura (simula clientes que envían comprobantes)
 """Carga reclamos de demostración a través del portal público, como lo haría un cliente.
 
     .venv\\Scripts\\python scripts\\demo_reclamos.py                       # 12 reclamos al servidor local

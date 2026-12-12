@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (prueba de contrato)
 """Prueba de contrato de la Capa 4 (especificación operativa v1, §7).
 
 Entradas inválidas -> decision ERROR con el código correcto y el mismo esquema que un éxito; opciones
@@ -23,6 +24,12 @@ def _jpg(w=400, h=400) -> bytes:
     b = io.BytesIO(); Image.new("RGB", (w, h), (240, 236, 228)).save(b, "JPEG", quality=92); return b.getvalue()
 
 
+def _cuerpo(doc_id, b: bytes, **kw) -> dict:
+    """Petición válida (con sha256_original, obligatorio desde el 11-dic)."""
+    return {"doc_id": doc_id, "image_jpeg_b64": base64.b64encode(b).decode(),
+            "sha256_original": hashlib.sha256(b).hexdigest(), **kw}
+
+
 def _png() -> bytes:
     from PIL import Image
     b = io.BytesIO(); Image.new("RGB", (400, 400), "white").save(b, "PNG"); return b.getvalue()
@@ -45,8 +52,10 @@ def api():
     ({"doc_id": "sha", "image_jpeg_b64": base64.b64encode(_jpg()).decode(), "sha256_original": "0" * 64}, "ERROR_ENTRADA"),
     ({"doc_id": "vacio", "image_jpeg_b64": ""}, "ERROR_ENTRADA"),
     ({"doc_id": "b64", "image_jpeg_b64": "esto no es base64!"}, "ERROR_ENTRADA"),
-    ({"doc_id": "chica", "image_jpeg_b64": base64.b64encode(_jpg(300, 600)).decode()}, "ERROR_ENTRADA"),
-    ({"doc_id": "sin-pesos", "image_jpeg_b64": base64.b64encode(_jpg()).decode()}, "ERROR_MODELO"),
+    ({"doc_id": "sin_hash", "image_jpeg_b64": base64.b64encode(_jpg()).decode()}, "ERROR_ENTRADA"),
+    (_cuerpo("chica", _jpg(300, 600)), "ERROR_ENTRADA"),
+    (_cuerpo("imagen_pequena", _jpg(320, 320)), "ERROR_ENTRADA"),
+    (_cuerpo("sin-pesos", _jpg()), "ERROR_MODELO"),
 ])
 def test_errores_con_codigo_y_mismo_esquema(api, cuerpo, codigo):
     from capa4.contrato import CAMPOS_SALIDA
@@ -63,6 +72,32 @@ def test_sha_correcto_pasa_el_paso_1():
     from capa4.paso1_entrada import validar_entrada
     b = _jpg()
     assert validar_entrada(b, Config(modelos_dir=Path(".")), hashlib.sha256(b).hexdigest())["ancho"] == 400
+
+
+def test_sin_hash_es_error_de_entrada_y_se_puede_relajar_para_pruebas():
+    from capa4 import Config
+    from capa4.errores import ErrorEntrada
+    from capa4.paso1_entrada import validar_entrada
+    b = _jpg()
+    with pytest.raises(ErrorEntrada, match="sha256_original"):
+        validar_entrada(b, Config(modelos_dir=Path(".")))
+    assert validar_entrada(b, Config(modelos_dir=Path("."), exigir_sha256=False))["ancho"] == 400
+
+
+def test_canal_mensajeria_activa_captura_degradada():
+    """Calidad JPEG estimada < 90 o lado < 600 px -> canal_mensajeria -> captura_degradada (ruido informativo)."""
+    import numpy as np
+
+    from capa4.modulo1_captura import caracterizar
+    from capa4.paso2_decodificacion import std_luma_qtable
+    rng = np.random.default_rng(0)
+    rgb = rng.integers(0, 255, (700, 700, 3), dtype=np.uint8)          # nítida: Laplaciano alto
+    m1 = {"sharpness_min": 150.0, "noise_max": None}
+    assert not caracterizar(rgb, std_luma_qtable(95), m1)["canal_mensajeria"]
+    c75 = caracterizar(rgb, std_luma_qtable(75), m1)
+    assert c75["canal_mensajeria"] and c75["captura_degradada"]
+    chica = caracterizar(rgb[:500, :500], std_luma_qtable(95), m1)
+    assert chica["canal_mensajeria"] and chica["captura_degradada"]
 
 
 def test_opciones_acotadas_y_umbral_solo_calibrado():
@@ -92,7 +127,8 @@ def test_umbral_operativo_cambia_la_decision_sin_tocar_la_calibracion():
     if c.perfil_disponible() is None:
         pytest.skip("sin pesos del modelo")
     jpeg = (RAIZ / "demo" / "boletas" / "005_precio.jpg").read_bytes()
-    r = c.analizar(jpeg, doc_id="op", opciones={"umbral_documental": 0.849})["resultado"]
+    r = c.analizar(jpeg, doc_id="op", opciones={"umbral_documental": 0.849},
+                   sha256_esperado=hashlib.sha256(jpeg).hexdigest())["resultado"]
     assert r["decision"] == "REVISAR" and r["calibracion"]["doc_threshold_aplicado"] == 0.849
     assert r["calibracion"]["doc_threshold_fpr5"] == 0.895 and r["calibracion"]["umbral_origen"] == "operativo"
 
@@ -105,7 +141,8 @@ def test_salida_valida_cumple_el_esquema():
     c = Capa4(Config(modelos_dir=RAIZ / "modelos"))
     if c.perfil_disponible() is None:
         pytest.skip("sin pesos del modelo")
-    out = c.analizar((RAIZ / "demo" / "boletas" / "001_total.jpg").read_bytes(), doc_id="CP-1")
+    b = (RAIZ / "demo" / "boletas" / "001_total.jpg").read_bytes()
+    out = c.analizar(b, doc_id="CP-1", sha256_esperado=hashlib.sha256(b).hexdigest())
     j = salida_contrato(out["resultado"], out["imagenes"]["mascara.png"])
     assert set(j) == set(CAMPOS_SALIDA) | {"mascara_png_b64"}
     assert j["decision"] in ("REVISAR", "SIN_EVIDENCIA") and 0 <= j["doc_score"] <= 1

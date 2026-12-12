@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (segunda lectura con Claude; no decide)
 """Segunda lectura del comprobante con Claude (Anthropic): automática si el OCR falla, o pedida por un revisor.
 
 Qué hace: mira la foto de la boleta y la imagen con las regiones marcadas, lee él mismo los datos (RUC, serie,

@@ -1,3 +1,4 @@
+# CAPA: 4 · Análisis (códigos de error del contrato)
 """Errores de la Capa 4 con el código que fija el contrato de salida.
 
 Un error no es un veredicto: la Capa 6 lo muestra como «no analizable», nunca como «sin evidencia».

@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (resumen para el revisor)
 """Lo que el revisor necesita para decidir, dicho en palabras (adaptado de resumenParaRevisor del sistema del equipo).
 
 * resumen_revisor(): un párrafo que dice qué encontró el sistema y QUÉ MIRAR, más las pruebas por otras vías
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 from .interpretacion import umbral_aplicado
 
-CALIDAD_BAJA = 80   # por debajo, la recompresión borra parte de la huella JPEG (WhatsApp suele dejar ~70-80)
+CALIDAD_BAJA = 90   # capture.canal_mensajeria (11-dic): por debajo, el archivo se regrabó o pasó por mensajería
 
 
 def _pct(v) -> str:
@@ -98,14 +99,16 @@ def avisos_captura(res: dict | None, canal: str | None = None) -> list[str]:
     avisos = []
     cap = (res or {}).get("capture") or {}
     q = cap.get("jpeg_quality_est")
-    if q is not None and q < CALIDAD_BAJA:
-        avisos.append(f"La imagen está muy comprimida (calidad JPEG ≈ {q:.0f})"
-                      + (", como hace WhatsApp al reenviarla" if canal == "whatsapp" else "")
-                      + ": parte de la evidencia de compresión se pierde y el detector puede fallar. "
-                        "Si hay dudas, pida el archivo original.")
+    if cap.get("canal_mensajeria") or (q is not None and q < CALIDAD_BAJA):
+        avisos.append("El archivo llegó regrabado o reenviado por mensajería"
+                      + (f" (calidad JPEG ≈ {q:.0f}" if q is not None else " (")
+                      + f", {max(cap.get('height') or 0, cap.get('width') or 0)} px de lado)"
+                      + (", como hace WhatsApp al reenviarlo" if canal == "whatsapp" else "")
+                      + ": la recompresión borra las huellas de edición y el detector pierde sensibilidad. "
+                        "Pida al remitente el archivo original de la cámara.")
     elif canal == "whatsapp":
         avisos.append("Llegó por WhatsApp, que suele recomprimir las fotos. Si hay dudas, pida el archivo original.")
-    if cap.get("captura_degradada"):
+    if (cap.get("sharpness_lapvar") or 999) < 150:
         avisos.append(f"La foto llegó desenfocada (nitidez {cap.get('sharpness_lapvar') or 0:.0f} < 150): "
                       "el resultado del detector es menos fiable; revísela con más cuidado.")
     if ((res or {}).get("preproceso") or {}).get("reescalado"):
@@ -263,13 +266,16 @@ def pasos_auditoria(res: dict | None, lectura: dict | None, *, estado: str = "CO
          "detalle": [f"Formato original {pre.get('formato_original', '—')}"
                      + (" → convertido a JPEG 95" if pre.get("convertido_a_jpeg95") else "")
                      + (f" · reducido ×{pre['reescalado']}" if pre.get("reescalado") else ""),
-                     f"{res.get('ancho')}×{res.get('alto')} px · SHA-256 {str(res.get('sha256_original', ''))[:16]}…",
+                     f"{res.get('ancho')}×{res.get('alto')} px · SHA-256 {str(res.get('sha256_original', ''))[:16]}…"
+                     + (" · JPEG entregado byte a byte" if pre.get("jpeg_intacto") else
+                        " · hash recalculado sobre lo enviado" if pre.get("sha256_enviado") else ""),
                      "Coeficientes DCT leídos del flujo JPEG" if res.get("dct_real_jpeg") else
                      "Coeficientes DCT recalculados (sin lector JPEG): la puntuación puede variar"]},
         {"titulo": "Calidad de la captura", "modulo": "Módulo 1", "ms": _ms(t, "modulo1_captura"),
          "estado": "aviso" if cap.get("captura_degradada") or (cap.get("jpeg_quality_est") or 100) < CALIDAD_BAJA else "ok",
          "detalle": [f"Nitidez {cap.get('sharpness_lapvar') or 0:.0f} (mínimo 150) · ruido {cap.get('noise_std') or 0:.1f}",
                      f"Calidad JPEG estimada {cap.get('jpeg_quality_est') or 0:.0f}"
+                     + (" · CANAL DE MENSAJERÍA / REGRABADO" if cap.get("canal_mensajeria") else "")
                      + (" · CAPTURA DEGRADADA" if cap.get("captura_degradada") else "")]},
         {"titulo": "Red FFDN (huellas de compresión)", "modulo": "Módulo 3", "ms": _ms(t, "modulo3_ffdn"), "estado": "ok",
          "detalle": [f"{geo.get('ventanas')} ventana(s) de {geo.get('tile')} px en {res.get('dispositivo')}"

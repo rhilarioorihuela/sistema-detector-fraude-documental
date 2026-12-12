@@ -1,3 +1,4 @@
+# CAPA: Transversal · operación (instalación en Windows)
 # ForenseDOC · instalación nativa en Windows (sin Docker) con PyTorch CUDA 12.8.
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\instalar_windows.ps1  [-Cpu]
 param([switch]$Cpu)

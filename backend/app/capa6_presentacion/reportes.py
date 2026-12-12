@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (informes del reclamo e informe v2.4)
 """Informe del análisis en HTML (autocontenido) y PDF (ReportLab, sin dependencias del sistema)."""
 from __future__ import annotations
 

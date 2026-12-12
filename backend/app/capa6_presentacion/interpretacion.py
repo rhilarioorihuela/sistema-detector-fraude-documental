@@ -1,3 +1,4 @@
+# CAPA: 6 · Presentación (categoría, certeza y recomendaciones)
 """Capa 6 · traduce el veredicto técnico de la Capa 4 en un dictamen preliminar legible.
 
 Reglas (no hay aprendizaje aquí; todo es trazable al JSON de la Capa 4):
@@ -59,19 +60,35 @@ def interpretar(res: dict, ficha: dict, lectura: dict | None = None) -> dict:
     pre = res.get("preproceso", {}) or {}
     n_reg = int(res.get("n_regions", 0))
 
-    consideraciones = []
-    if cap.get("captura_degradada"):
-        consideraciones.append(f"Captura degradada: nitidez {cap.get('sharpness_lapvar', 0):.0f} (mínimo 150). "
+    consideraciones, motivos = [], []
+    q = cap.get("jpeg_quality_est")
+    lado = max(int(cap.get("height") or 0), int(cap.get("width") or 0))
+    if cap.get("canal_mensajeria"):
+        motivos.append("mensajería" if lado and lado < 600 else "regrabado")
+        det = "; ".join(x for x in (f"calidad JPEG estimada {q:.0f} (mínimo 90)" if q is not None and q < 90 else "",
+                                    f"lado mayor de {lado} px (mínimo 600)" if lado and lado < 600 else "") if x)
+        consideraciones.append(f"El archivo llegó regrabado o reenviado por mensajería ({det}). La recompresión borra "
+                               "las huellas que busca el detector (medido: el acierto baja de 0,90 a 0,62 con un "
+                               "regrabado y a 0,53 por mensajería). Pida al remitente el archivo original de la cámara.")
+    sharp = cap.get("sharpness_lapvar")
+    if sharp is not None and sharp < 150:
+        motivos.append("desenfoque")
+        consideraciones.append(f"Captura desenfocada: nitidez {sharp:.0f} (mínimo 150). "
                                "El desenfoque reduce el rendimiento del detector entre 28 % y 63 %.")
     if pre.get("reescalado"):
+        motivos.append("reescalado")
         consideraciones.append(f"La imagen se redujo al {pre['reescalado'] * 100:.0f} % por exceder 4 000 px; "
                                "el re-escalado borra parte de las huellas de compresión.")
     if pre.get("convertido_a_jpeg95"):
         consideraciones.append(f"El archivo original era {pre.get('formato_original')}; se convirtió a JPEG 95 para "
                                "analizarlo. Esa copia no conserva el historial de compresión del original.")
-    q = cap.get("jpeg_quality_est")
-    if q is not None and q < 70:
-        consideraciones.append(f"Compresión JPEG fuerte (calidad estimada {q:.0f}); puede ocultar o simular huellas.")
+    # revisión de origen de la Capa 3 (metadatos): indicios para el revisor, no cambian la decisión del modelo
+    origen = pre.get("origen") or {}
+    for ind in origen.get("indicios") or []:
+        if ind.get("codigo") in ("EDITOR_DECLARADO", "APP_MENSAJERIA"):
+            motivos.append("editor" if ind["codigo"] == "EDITOR_DECLARADO" else "mensajería")
+            consideraciones.append(ind["texto"])
+    motivos = list(dict.fromkeys(motivos))
     if not cal.get("calibrada", True):
         consideraciones.append("Perfil de modelo SIN calibrar (pesos TDOC base): los umbrales son de trabajo y el "
                                "veredicto es orientativo.")
@@ -82,7 +99,8 @@ def interpretar(res: dict, ficha: dict, lectura: dict | None = None) -> dict:
         cat = "INDICIOS_FRAUDE"
     elif n_reg > 0 and score >= thr_pix:
         cat = "CAMBIOS_SOSPECHOSOS"
-    elif consideraciones and (cap.get("captura_degradada") or pre.get("reescalado") or (q is not None and q < 70)):
+    elif motivos or cap.get("captura_degradada"):
+        # 11-dic: con canal_mensajeria o captura_degradada un SIN_EVIDENCIA nunca es «Sin evidencia de alteración»
         cat = "CONSIDERACIONES"
     else:
         cat = "SIN_EVIDENCIA"
@@ -123,8 +141,11 @@ def interpretar(res: dict, ficha: dict, lectura: dict | None = None) -> dict:
         rec += ["Inspeccionar las regiones marcadas; si coinciden con campos sensibles, solicitar el original.",
                 "Si la imagen es una foto, repetir la captura con escáner o buena iluminación y volver a analizar."]
     elif cat == "CONSIDERACIONES":
-        rec += ["Repetir la captura: escáner o foto nítida, de frente, sin reescalar ni reenviar por mensajería.",
-                "Volver a analizar la nueva captura antes de concluir."]
+        if {"regrabado", "mensajería", "editor"} & set(motivos):
+            rec.append("Pedir al remitente el archivo original de la cámara (no una captura de pantalla ni un reenvío "
+                       "por mensajería) y volver a analizarlo.")
+        rec += ["Repetir la captura si hace falta: escáner o foto nítida, de frente, completa y sin filtros.",
+                "No concluir «sin alteración» con esta imagen: el análisis perdió sensibilidad."]
     else:
         rec += ["Continuar con la revisión de rutina: el modelo no detecta todos los tipos de alteración "
                 "(texto manuscrito, cambios mínimos en tickets térmicos)."]
@@ -139,5 +160,5 @@ def interpretar(res: dict, ficha: dict, lectura: dict | None = None) -> dict:
     rec.append("Este resultado es una ayuda para la revisión: requiere validación humana y no constituye prueba de fraude.")
 
     return {"categoria": cat, "termino": base["termino"], "nivel": base["nivel"], "resumen": base["resumen"],
-            "consideraciones": consideraciones, "certeza": certeza, "recomendaciones": rec,
+            "consideraciones": consideraciones, "motivos_consideracion": motivos, "certeza": certeza, "recomendaciones": rec,
             "hallazgos_lectura": hallazgos, "requiere_validacion_humana": True}

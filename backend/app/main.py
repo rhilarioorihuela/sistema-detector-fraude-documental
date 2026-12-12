@@ -1,3 +1,4 @@
+# CAPA: Transversal · composición de las capas en el servidor
 """ForenseDOC · servidor web: compone las capas del sistema en una sola aplicación.
 
     Capa 1  captura          foto o escaneo del comprobante (fuera del sistema)
