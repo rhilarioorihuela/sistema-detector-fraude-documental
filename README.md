@@ -1,164 +1,204 @@
-# ForenseDOC 2.4 · Sistema de detección de alteraciones en documentos
+# ForenseDOC · Sistema de detección de alteraciones en comprobantes
 
-ForenseDOC localiza alteraciones en imágenes de comprobantes y documentos financieros. Usa la red **FFDN** con el código oficial de TDOC y el proceso de siete pasos de la **Capa 4**. El sistema está pensado para trabajo en equipo: tiene login, perfiles y permisos, historial, reportes HTML/PDF y validación humana obligatoria.
+ForenseDOC es un sistema web que localiza alteraciones en imágenes de comprobantes de pago y documentos financieros (boletas, facturas, tickets, vouchers). Analiza cada imagen con la red neuronal **FFDN** (código oficial de TDOC, afinada en el conjunto RealTextManipulation) y entrega al revisor las zonas sospechosas, una puntuación calibrada, la evidencia visual y un informe de auditoría. La decisión final la toma siempre una persona.
 
-El código sigue las seis capas del proyecto: captura, ingesta, preprocesamiento, análisis, persistencia y presentación. **[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)** relaciona cada elemento de los documentos de diseño (especificación operativa v1, arquitectura e interfaces, informe técnico) con el archivo que lo implementa, e indica qué está cumplido, adaptado o pendiente. **[docs/CAPAS.md](docs/CAPAS.md)** dice a qué capa pertenece cada archivo: todos llevan en su primera línea la marca `CAPA: …`, y los que cruzan varias capas marcan cada tramo con `CAPA n · …`.
+El sistema está organizado en **seis capas**: captura, ingesta, preprocesamiento, análisis, persistencia y presentación. A ellas se suman servicios transversales de seguridad y auditoría. Cada archivo del código declara en su primera línea a qué capa pertenece (`CAPA: …`), y el índice completo está en **[docs/CAPAS.md](docs/CAPAS.md)**.
 
-> Una región señalada es sospechosa y merece revisión; no prueba que haya fraude. Las puntuaciones no son probabilidades de fraude. La decisión final siempre la toma una persona.
+> Una región señalada es sospechosa y merece revisión; no prueba que haya fraude. Las puntuaciones son salidas calibradas de la red, no probabilidades de fraude.
 
 ---
 
-## 1. Por qué no funcionaba la versión CUDA 12.6 en esta laptop
+## 1. Recorrido de un comprobante
 
-| | Esta laptop |
+```
+ Capa 1          Capa 2            Capa 3                 Capa 4                  Capa 5            Capa 6
+ Captura   →     Ingesta     →     Preprocesamiento  →    Análisis          →     Persistencia  →   Presentación
+ foto o          recibe y          JPEG intacto,          7 pasos, 4 módulos,     JSON completo,    término, evidencia,
+ escaneo         registra          hash de lo enviado,    red FFDN, veredicto     figuras,          informe, validación
+ del cliente     SHA-256           revisión de origen     REVISAR/SIN_EVIDENCIA   model_version     humana, reclamos
+                                                                                                    
+ Transversal: usuarios, perfiles y permisos · contraseñas y tokens · bitácora de auditoría
+```
+
+1. El usuario (o el cliente, desde el portal) sube la imagen del comprobante.
+2. El sistema registra su SHA-256, revisa sus metadatos y lo pone en cola.
+3. La Capa 4 analiza los bytes exactos del archivo y devuelve regiones, puntuación y decisión.
+4. Se guarda el resultado completo, se lee el texto del comprobante y se prepara la ayuda al revisor.
+5. Un revisor, distinto de quien lo solicitó, emite el dictamen; el informe PDF/HTML queda disponible.
+
+---
+
+## 2. Arquitectura por capas
+
+### Capa 1 · Captura
+
+La foto o el escaneo del comprobante, hecho por el cliente o por el personal, fuera del sistema. ForenseDOC orienta esa captura con instrucciones en la pantalla **Nuevo análisis** y en el **portal de clientes**: comprobante completo, de frente y sin filtros, y el archivo original de la cámara, no una captura de pantalla ni un reenvío por mensajería. La recompresión borra las huellas de edición: medido sobre la red, un regrabado a calidad 95 baja el IoU de 0,90 a 0,62 y el reenvío por mensajería a 0,53.
+
+*Código:* instrucciones en `frontend/js/app.js`; `scripts/demo_reclamos.py` simula clientes que envían comprobantes.
+
+### Capa 2 · Ingesta
+
+Recibe el archivo desde la pantalla **Nuevo análisis**, el **portal público** o el **registro en tienda**. Comprueba extensión (JPG, PNG, BMP, WebP, TIFF) y tamaño (hasta 25 MB), calcula el **SHA-256 del original**, guarda el archivo sin modificarlo y crea el expediente `FD-AAAA-NNNNN`. Una cola con un consumidor en segundo plano recorre las capas 3 → 4 → 6 → 5 sin bloquear la interfaz, con la red residente en la GPU.
+
+*Código:* `backend/app/capa2_ingesta/` (`recepcion.py`, `cola.py`).
+
+### Capa 3 · Preprocesamiento
+
+Deja la imagen como debe analizarla la Capa 4 y declara todo lo que hizo en el registro `preproceso`:
+
+* **JPEG intacto.** Un JPEG de hasta 4 000 px se entrega a la Capa 4 **byte a byte**, sin decodificarlo ni volver a guardarlo (`jpeg_intacto`).
+* **Conversión declarada.** PNG, BMP, WebP y TIFF se convierten a JPEG calidad 95; las imágenes de más de 4 000 px se reducen. En ambos casos queda declarado (`convertido_a_jpeg95`, `reescalado`).
+* **Hash de lo enviado.** `sha256_enviado` es el hash de los bytes que recibe la Capa 4. Con un JPEG intacto coincide con el registrado por la Capa 2; la cola rechaza el análisis si el archivo almacenado ya no coincide con ese registro.
+* **Revisión de origen del archivo**, sin la red y visible desde que el archivo entra a la cola:
+  * calidad JPEG estimada con la tabla de cuantización y tamaño (patrón de regrabado o mensajería: calidad < 90 o lado < 600 px);
+  * metadatos EXIF: cámara, programa con que se guardó, fechas de captura y de modificación;
+  * indicios para el revisor: programa de edición declarado, aplicación de mensajería, modificación posterior a la captura, ausencia de datos de cámara, formato sin historial JPEG.
+
+  Son indicios informativos: no cambian la decisión del modelo.
+
+*Código:* `backend/app/capa3_preproceso/` (`preproceso.py`, `origen.py`).
+
+### Capa 4 · Análisis
+
+Núcleo de detección, independiente del resto (paquete `capa4/`). Un proceso de **siete pasos fijos** sin entrenamiento en línea:
+
+| Paso | Archivo | Qué hace |
+|---|---|---|
+| 1 · Entrada | `paso1_entrada.py` | Exige y verifica `sha256_original`; JPEG de 25 MB como máximo, lado entre 321 y 4 000 px. Una entrada inválida se rechaza antes de ocupar la GPU (`ERROR_ENTRADA`). |
+| 2 · Decodificación | `paso2_decodificacion.py` | RGB, coeficientes DCT reales del flujo JPEG (`jpegio` / `jpeglib`) y tabla de cuantización. |
+| 3 · Módulo 1 · Captura | `modulo1_captura.py` | Nitidez, ruido, iluminación, calidad JPEG. `canal_mensajeria` (calidad < 90 o lado < 600 px) o nitidez < 150 activan `captura_degradada`. |
+| 4 · Módulo 3 · Detector | `modulo3_detector.py` | FFDN oficial con el checkpoint afinado; ventanas de 512 px alineadas a la rejilla JPEG 8×8, solape de 64 px; reintento con ventanas de 384 px si falta memoria. |
+| 5 · Regiones | `paso5_regiones.py` | Máscara con el umbral de píxel calibrado (0,65) y componentes conexas ≥ 16 px. |
+| 6 · Módulo 2 · Contexto | `modulo2_contexto.py` | Compara cada región con texto similar del mismo documento (fusión tardía, *rescore* α = 0,5). Reordena regiones; no decide el documento. |
+| 7 · Módulo 4 · Veredicto | `modulo4_veredicto.py` | `doc_score` = máxima probabilidad de la red entre las regiones; **REVISAR** si supera el umbral documental, si no **SIN_EVIDENCIA**. `final_decision` = HUMANA. |
+
+**Parámetros en tres clases** (`config.py`): fijos en el código, calibrados en `modelos/calibracion_capa4.json` (temperatura 0,9, umbral de píxel 0,65, umbral documental 0,895 a FPR 5 %) y configurables por petición (`modo_contexto`, `alpha`, `fpr_objetivo`, `umbral_documental` acotado a [0,50; 0,99]).
+
+**Umbral operativo.** El sistema decide con un umbral operativo de **0,849** (variable `FORENSEDOC_UMBRAL_DOCUMENTAL`) sin tocar la calibración: la salida guarda el calibrado (`doc_threshold_fpr5`), el aplicado (`doc_threshold_aplicado`) y su origen (`umbral_origen`: calibrado u operativo). Según la curva de CP-RTM, con 0,849 llegan a revisión ~4,8 % de los auténticos y ~39 % de los alterados (con 0,895: 2,9 % y 29 %). Es una decisión de política de la Capa 6, provisional hasta calibrar con comprobantes auténticos propios.
+
+**Contrato** (`contrato.py`). Entrada: `doc_id`, `image_jpeg_b64`, `sha256_original` (obligatorio), `preproceso` y `opciones`. Salida: un JSON con el mismo esquema en éxito y en error: `sha256_original`, `model_version`, `calibration`, `capture` (incluye `canal_mensajeria` y `captura_degradada`), `doc_score`, `decision`, `regions`, `context_module`, `final_decision`, `tiempo_ms`. En error, `decision: "ERROR"` con `ERROR_ENTRADA` o `ERROR_MODELO`; un error nunca se presenta como «sin evidencia».
+
+**Extras para el informe** (no cambian el veredicto): figuras de evidencia (`evidencia.py`) e inspección de los niveles internos de la red: entradas, ventanas, contexto, máscaras (`inspeccion.py`).
+
+La Capa 4 también puede ejecutarse como servicio HTTP independiente para integrarla con otro sistema (`capa4/api.py`: `POST /analizar`, `GET /salud`, `GET /version`). No tiene autenticación, por lo que escucha solo en `127.0.0.1`.
+
+*Código:* `capa4/`; enlace con la aplicación en `backend/app/capa4_enlace.py`; código oficial de la red en `capa4/vendor/`, verificado por SHA-256.
+
+### Capa 5 · Persistencia
+
+Guarda el **JSON completo** de cada veredicto junto con `model_version` (sin ella dos puntuaciones no son comparables), la interpretación, la lectura del comprobante, las figuras de evidencia y el archivo original. Columnas de consulta rápida: decisión, `doc_score`, categoría, certeza, `captura_degradada`, `canal_mensajeria`, estado de validación. Base **SQLite** en instalación nativa o **PostgreSQL 16** con Docker; las migraciones añaden columnas sin perder datos.
+
+*Código:* `backend/app/capa5_persistencia/` (`models.py`, `veredictos.py`, `almacen.py`, `migraciones.py`, `db.py`).
+
+### Capa 6 · Presentación y decisión humana
+
+Traduce el veredicto técnico para el revisor y registra su decisión.
+
+**Términos del resultado:**
+
+| Término | Cuándo |
 |---|---|
-| GPU | NVIDIA GeForce RTX 5060 Laptop, 8 GB (arquitectura Blackwell, **sm_120**) |
-| Driver | 582.05 (CUDA 13.0) |
-| CPU / RAM | Intel i9-14900HX / 32 GB |
+| **Indicios de fraude documental** | La Capa 4 decide REVISAR: `doc_score` ≥ umbral documental. |
+| **Cambios sospechosos por revisar** | Hay regiones sobre el umbral de píxel, pero por debajo del umbral documental. |
+| **Sin hallazgos concluyentes · con consideraciones** | Sin regiones, pero el archivo llegó regrabado o por mensajería, desenfocado, reducido, o sus metadatos declaran un editor. Se indica el motivo y se recomienda pedir el original. |
+| **Sin evidencia de alteración** | Sin regiones y con una captura adecuada. Nunca equivale a «auténtico». |
 
-La GPU usa la arquitectura sm_120. PyTorch compilado con **cu126** no trae kernels para ella: con esa versión la GPU no se usa o falla con `no kernel image is available`. Esta versión instala **torch 2.7.1 + cu128**, que sí es compatible y sigue funcionando con GPU anteriores (sm_50 a sm_90). Al arrancar, el sistema revisa qué GPU hay y qué arquitecturas trae PyTorch, y ejecuta una prueba real de kernel. Si algo no es compatible, usa la CPU y lo explica en **Sistema y modelo**.
+**Certeza.** Si se adjunta la máscara de la alteración real, se miden IoU, F1, precisión y recall en esa imagen. Si no, se muestra la estimación del modelo (F1 36,3 %, IoU 18,5 % en validación); la interfaz indica siempre cuál de las dos aplica.
 
-## 2. Errores corregidos respecto del proyecto Streamlit
+**Ayuda al revisor** (no decide):
+* resumen en palabras: qué dato cae bajo cada zona («el TOTAL (261.33)»), qué zonas son débiles y qué cuentas cuadran;
+* zonas con lupa, evidencia visual (superposición, mapa de calor, ELA, ruido local) y revisión del archivo (metadatos);
+* lectura del comprobante por OCR (RapidOCR): RUC, serie, fecha, productos, op. gravada, IGV y total, con sus cuentas (suma de productos, gravada + IGV = total, IGV del 18 %) y la consulta al emisor (simulada con `demo/registro_emisor.json`; en producción, la consulta de validez de SUNAT);
+* **segunda lectura con Claude** (Anthropic), automática cuando el OCR no lee los datos clave o pedida por el revisor: transcribe la boleta, la contrasta con el OCR y dice qué hay bajo cada zona. Completa solo lo que faltó, marcado **IA**. Se envían la imagen y los datos técnicos, nunca los datos personales del cliente.
 
-1. **Rejilla JPEG desalineada.** El relleno se hacía centrado, `(768-w)//2`, y la última ventana se ubicaba en `W-768`, que no es múltiplo de 8. Las dos cosas desplazaban la rejilla 8×8 que la FFDN usa para leer la compresión. Ahora el relleno va solo a la derecha y abajo, y todas las ventanas empiezan en múltiplos de 8 (hay un `assert` que lo garantiza).
-2. **DCT.** Se leen los coeficientes reales del flujo JPEG (con `jpegio` si está disponible) y su tabla de cuantización real. Los archivos PNG o WebP se convierten a JPEG 95 y la conversión queda registrada como consideración.
-3. **Modelo y umbrales.** El sistema aplica el perfil de la Capa 4: temperatura, umbral de píxel, umbral documental a FPR 5 %, módulo de captura y contexto tardío (rescore α = 0,5). El `doc_score` no se mezcla con el contexto.
-4. **Memoria de GPU.** Si la GPU se queda sin memoria, el análisis se repite con ventanas de 384 px.
-5. **Rendimiento de la interfaz.** Se eliminaron el mensaje exclusivo de Colab, la API obsoleta de Streamlit y el recálculo de ZIP/HTML en cada interacción. La interfaz ahora es una aplicación web.
+**Validación humana.** El dictamen (fraude confirmado, alteración sin intención fraudulenta, sin alteración, no concluyente) lo firma un usuario distinto del que solicitó el análisis.
 
-## 3. Módulos
+**Informe de auditoría técnica** en PDF y HTML, que se abre en el navegador, en siete secciones:
+1. Proceso de análisis paso a paso, con tiempos.
+2. Identificación y cadena de custodia: ambos SHA-256, entrega a la Capa 4 y revisión de origen.
+3. Análisis forense: imágenes, zonas ampliadas y dato bajo cada zona.
+4. FFDN nivel por nivel: captura, entradas de la red, tabla de cuantización, ventanas, contexto, máscaras, regiones, inferencia y tiempos.
+5. Pruebas complementarias.
+6. Hallazgos y conclusión, con el recuadro del dictamen.
+7. Trazabilidad y bitácora.
+
+**Reclamos de clientes.** Un cliente presenta en el portal público (`/#/portal`) un reclamo con la foto de su comprobante, o el personal lo registra si llegó por tienda, correo o WhatsApp. Cada reclamo recibe un código `TK-AAAA-NNNNN` y un plazo (15 días). El comprobante se verifica automáticamente. La bandeja prioriza los vencidos y los que tienen indicios. El revisor dictamina, resuelve (procede / no procede / falta información) y responde con una plantilla; la respuesta queda registrada como correo simulado. El informe del reclamo incluye el informe técnico completo como anexo, y el cliente consulta el estado con su código y su correo.
+
+**Panel de sistema.** Muestra la GPU y el modelo, el umbral («operativo 0,849 (calibrado 0,895) · FPR estimada 4,8 %»), la ficha de rendimiento y la fracción de entradas degradadas por canal de origen.
+
+*Código:* `backend/app/capa6_presentacion/`, `backend/app/routers/`, `frontend/`.
+
+### Transversal · Seguridad y auditoría
+
+* Contraseñas PBKDF2-SHA256 (600 000 iteraciones) y tokens JWT HS256.
+* Bloqueo de la cuenta tras 5 intentos fallidos durante 15 minutos, y cambio obligatorio de la contraseña temporal.
+* 16 permisos agrupados en perfiles editables. Perfiles iniciales: Administrador, Analista forense, Revisor, Auditor y Atención al cliente.
+* Bitácora de accesos, análisis, validaciones, informes y lecturas con IA.
+* El portal público admite 6 envíos cada 10 minutos por conexión.
+
+*Código:* `backend/app/transversal/`, `backend/app/config.py`, `backend/app/routers/auth.py`, `usuarios.py`, `sistema.py`.
+
+---
+
+## 3. Rendimiento del modelo
+
+| Medida | Valor | Conjunto |
+|---|---|---|
+| IoU / F1 por píxel | 18,5 % / 36,3 % | 600 imágenes RTM de prueba (228 alteradas, 372 auténticas) |
+| Recobrado documental a FPR 5 % | 44,7 % | mismo conjunto |
+| Alterados a revisión (umbral 0,895) | 37 / 127 | 336 comprobantes CP-RTM no vistos |
+| Región principal correcta | 59 / 87 | alterados de CP-RTM con región |
+| Auténticos a revisión (umbral 0,895) | 6 / 209 | auténticos de CP-RTM |
+| Con umbral 0,85 | 49 / 127 alterados · 10 / 209 auténticos | CP-RTM |
+| Tiempo de la red por comprobante | mediana ≈ 1 s, p95 2,0–2,8 s en GPU | más ≈ 1,5 s para las figuras del informe |
+
+**Limitaciones conocidas:**
+* Alteraciones mínimas en tickets térmicos (copia de dígitos) pueden no detectarse.
+* El texto manuscrito queda fuera del dominio de entrenamiento.
+* Desenfoque, ruido y reescalado reducen el rendimiento entre 28 % y 63 %; la recompresión por mensajería, hasta 41 %.
+* El umbral documental está calibrado con auténticos de RTM, no con comprobantes propios.
+
+---
+
+## 4. Módulos y permisos
 
 | Módulo | Qué hace | Permiso |
 |---|---|---|
-| Ingreso | Login con token, bloqueo tras 5 intentos fallidos (15 min) y cambio obligatorio de la contraseña temporal | — |
+| Ingreso | Login con token, bloqueo por intentos, cambio de contraseña temporal | — |
 | Panel | Indicadores, cola de validación y actividad de 14 días | `panel.ver` |
-| Nuevo análisis | Carga del documento y, opcionalmente, de la máscara de referencia para medir IoU/F1 | `analisis.crear` |
-| Resultado | Término, certeza, recomendaciones, evidencia visual y regiones | `analisis.ver_*` |
-| Validación humana | Dictamen firmado por un usuario distinto del que solicitó el análisis | `analisis.validar` |
-| Historial | Búsqueda por código, archivo, caso o SHA-256, con filtros y paginación | `analisis.ver_*` |
-| Reportes | HTML autocontenido y PDF | `reportes.descargar` |
-| Usuarios | Alta, edición, activar/desactivar, restablecer contraseña | `usuarios.*` |
-| Perfiles y permisos | Matriz editable de 13 permisos y perfiles personalizados | `roles.gestionar` |
-| Auditoría | Bitácora de accesos, análisis, validaciones y descargas | `auditoria.ver` |
-| Sistema | GPU, modelo, calibración, descarga verificada de pesos | `sistema.*` |
-| Reclamos de clientes | Bandeja priorizada, registro de reclamos, atención con dictamen y respuesta, informe HTML/PDF | `reclamos.*` |
-| Portal de clientes | Página pública (`/#/portal`): presentar un reclamo con la foto del comprobante y consultar su estado | — |
+| Nuevo análisis | Carga del documento y, opcionalmente, de la máscara de referencia | `analisis.crear` |
+| Expediente | Término, certeza, evidencia, regiones, revisión del archivo, ayuda al revisor | `analisis.ver_propios` / `analisis.ver_todos` |
+| Validación humana | Dictamen firmado por otra persona | `analisis.validar` |
+| Historial | Búsqueda por código, archivo, caso o SHA-256, con filtros | `analisis.ver_todos` |
+| Informes | Informe de auditoría PDF y HTML | `reportes.descargar` |
+| Reclamos | Bandeja, registro en tienda, atención, informe del reclamo | `reclamos.ver` / `registrar` / `atender` |
+| Portal de clientes | Presentar y consultar reclamos (público) | — |
+| Usuarios y perfiles | Cuentas, perfiles y matriz de permisos | `usuarios.*`, `roles.gestionar` |
+| Auditoría | Bitácora de acciones | `auditoria.ver` |
+| Sistema | GPU, modelo, calibración, umbral, descarga verificada de pesos | `sistema.ver` / `sistema.gestionar` |
 
-Perfiles iniciales: **Administrador**, **Analista forense**, **Revisor**, **Auditor** y **Atención al cliente**.
+---
 
-### Reclamos de clientes (caso de uso, v2.1)
+## 5. Requisitos e instalación
 
-Integra la lógica de tickets del sistema del equipo (`sistema-computacion-artificial`): un cliente reclama con la foto de su boleta y la empresa verifica la boleta antes de responder.
+**Equipo.** GPU NVIDIA recomendada. PyTorch 2.7.1 con CUDA 12.8 cubre las arquitecturas sm_50 a sm_120 (Blackwell). Se probó en una RTX 5060 Laptop de 8 GB. Al arrancar, el sistema prueba un kernel real en la GPU; si no es compatible, trabaja en CPU y lo indica en **Sistema**.
 
-1. **Llega el reclamo.** El cliente lo presenta en el portal público, o un usuario de *Atención al cliente* lo registra si llegó por tienda, correo o WhatsApp. Recibe un código `TK-AAAA-NNNNN` y un plazo de atención (15 días; `FORENSEDOC_PLAZO_RECLAMO_DIAS`).
-2. **Se verifica el comprobante** automáticamente:
-   * modelo FFDN en GPU (regiones, puntuación, certeza con F1 e IoU);
-   * lectura del texto (OCR, RapidOCR en CPU): RUC, serie, fecha, productos, op. gravada, IGV y total;
-   * cuentas: si los productos suman el total, si gravada + IGV = total y si el IGV es el 18 %;
-   * consulta al emisor **simulada** contra `demo/registro_emisor.json` (en producción sería la consulta de validez de SUNAT);
-   * qué dato hay bajo cada región («el TOTAL (261.33)») y vistas de nivel de error (ELA) y ruido local.
-3. **La bandeja prioriza:** primero los vencidos, luego los que tienen indicios del modelo o cuentas que no cuadran.
-4. **Un revisor atiende:** dictamina el comprobante (validación humana, por alguien distinto de quien lo registró), decide si el reclamo *procede*, *no procede* o *falta información* (se sugiere según el dictamen) y responde con una plantilla editable. La respuesta queda como **correo simulado**: se registra y no se envía.
-5. **Informe del reclamo** en HTML y PDF: datos del cliente, verificación, lectura, dictamen, resolución, correo y trazabilidad. El cliente consulta el estado en el portal con su código y su correo.
+**Pesos del modelo** (carpeta `modelos/`; no se versionan por su tamaño):
 
-Reclamos de demostración (boletas sintéticas del equipo, clientes con correos `@example.com`):
-
-```powershell
-.venv\Scripts\python.exe scripts\demo_reclamos.py --url http://127.0.0.1:8090 -n 12
-```
-
-El portal limita los envíos por conexión (6 cada 10 min), salvo desde el propio equipo. Se desactiva con `FORENSEDOC_PORTAL=0`, y el OCR con `FORENSEDOC_OCR=0`. Si se publica el portal por un túnel, cualquiera con el enlace puede enviar reclamos.
-
-**Instalar el OCR:** `rapidocr_onnxruntime` pide `opencv-python`, que choca con `opencv-python-headless`. Por eso se instala sin dependencias (las demás ya están en `requirements.txt`):
-
-```powershell
-.venv\Scripts\python.exe -m pip install --no-deps rapidocr_onnxruntime==1.4.4
-```
-
-### Ayuda al revisor (v2.2)
-
-Trae la lógica de revisión del sistema del equipo. El revisor ve, en el reclamo y en el expediente:
-
-* **Resumen para el revisor:** un párrafo que dice qué dato cae bajo cada zona («el TOTAL (261.33)»), qué zonas son débiles (no llegan solas al umbral), si una zona cae sobre papel en blanco, y qué cuentas o consultas cuadran (✓) o no (✗). Indica qué mirar; no decide.
-* **Avisos de captura:** compresión fuerte (WhatsApp), foto borrosa o reescalada, que suben las falsas alarmas.
-* **Zonas con lupa:** al pulsar una zona se amplía ese recorte de la boleta.
-* **Tabla de productos** leída por OCR, con op. gravada, IGV y total.
-* **Auditoría técnica paso a paso:** entrada, captura, red FFDN, regiones, veredicto, lectura, IA y dictamen, con tiempos.
-* **Siguiente ticket pendiente:** después de responder, el botón lleva al siguiente de la cola (vencidos primero, luego prioridad).
-* Los informes HTML y PDF incluyen el resumen, las zonas, los productos, la segunda lectura (si se pidió) y la auditoría.
-
-**Lectura con Claude (v2.3).** Claude lee la boleta en la foto y hace cuatro cosas:
-
-* transcribe RUC, serie, fecha, productos, op. gravada, IGV y total;
-* compara esos datos con lo que leyó el OCR;
-* dice qué dato hay bajo cada zona marcada («el TOTAL (261.33)») y qué ve en ella;
-* indica qué debe comprobar el revisor.
-
-Es una nota de apoyo: el dictamen sigue siendo humano.
-
-* **Automática cuando el OCR falla.** Al terminar el análisis, si el OCR no leyó RUC, serie, fecha, total o productos, el sistema pide la lectura a Claude sin esperar a nadie.
-  * Lo que el OCR no leyó se completa con la lectura de Claude, marcado **IA** en pantalla e informes. Los datos del OCR no se reemplazan.
-  * Con esos datos se rehacen las cuentas y la consulta al emisor, y el resumen para el revisor dice qué vino de Claude.
-  * La pantalla se actualiza sola cuando Claude termina (20–60 s).
-* **Con el botón:** el revisor puede pedirla (o repetirla) en cualquier comprobante.
-* **Qué se envía a Anthropic:** la foto de la boleta y la imagen con las zonas, más los datos técnicos (puntuaciones, zonas, campos y productos leídos, cuentas). No se envían el nombre, el correo, el documento ni el motivo del cliente.
-* **Bitácora y costo:** cada lectura queda registrada como `ASISTENTE_IA_AUTOMATICO` (con los datos que faltaban) o `ASISTENTE_IA_SOLICITADO`. Cuesta tokens de la cuenta de Anthropic: unos 3–5 mil de entrada y 2 mil de salida, alrededor de US$ 0.05 por boleta con Claude Opus 5.5.
-* **Límite:** en fotos muy borrosas Claude deja vacío lo que no distingue, pero puede saltarse una línea o equivocarse en una cantidad. Los datos IA son sugerencias y se confirman en la imagen.
-* Si Claude rechaza la solicitud, se reintenta con el modelo de respaldo que asigna Anthropic (`fallbacks: "default"`).
-* **Para activarla**, el administrador del equipo inicia sesión una vez y reinicia el servidor:
-
-```powershell
-ant auth login
-```
-
-También se puede definir la variable `ANTHROPIC_API_KEY` en lugar de usar `ant auth login`. Sin credenciales, el panel muestra «No disponible» y el resto del sistema funciona igual.
-
-Variables de entorno:
-
-* `FORENSEDOC_ASISTENTE_IA=0` desactiva la lectura con Claude.
-* `FORENSEDOC_ASISTENTE_AUTO=0` deja solo el botón: no se lanza sola cuando el OCR falla.
-* `FORENSEDOC_ASISTENTE_MODELO` define el modelo (por defecto `claude-opus-5-5`).
-* `FORENSEDOC_ASISTENTE_ESFUERZO` define el esfuerzo (por defecto `medium`).
-
-### Términos del resultado
-
-| Término | Cuándo se usa |
+| Archivo | Origen y verificación |
 |---|---|
-| **Indicios de fraude documental** | `doc_score` ≥ umbral documental calibrado (FPR 5 %) |
-| **Cambios sospechosos por revisar** | Hay regiones sobre el umbral de píxel, pero por debajo del umbral documental |
-| **Sin hallazgos concluyentes · con consideraciones** | No hay regiones, pero la captura está degradada, se reescaló o tiene compresión fuerte |
-| **Sin evidencia de alteración** | No hay regiones y la captura es adecuada |
+| `ffdn_tdoc_pretrained.pth` (537 MiB) | Base TDOC. Se descarga desde **Sistema → Descargar pesos verificados**, con comprobación de SHA-256. |
+| `capa4_rtm_B_ffdn.pth` (537 MiB) | Checkpoint afinado de la Capa 4, provisto por el equipo. SHA-256 `229e52138c1fdb3a6dd3659cffa808fe8df6731a9f0f25e405a1df6de6f8ffff`. |
+| `calibracion_capa4.json`, `ficha_capa4.json` | Incluidos: calibración y ficha de rendimiento del checkpoint afinado. |
 
-### Certeza (IoU y F1)
+Sin el checkpoint afinado, el sistema funciona con el perfil base TDOC sin calibrar; la interfaz y los informes lo indican y el veredicto es solo orientativo.
 
-* **Con máscara de referencia:** IoU, F1, precisión y recall se miden en esa imagen. La certeza es el F1 medido.
-* **Sin máscara:** la certeza es una estimación con el F1 e IoU de validación del modelo (afinado: F1 36,3 %, IoU 18,5 %). La interfaz y el reporte indican siempre cuál de los dos casos aplica.
+### Con Docker
 
-## 4. Pesos del modelo
-
-| Archivo (carpeta `modelos/`) | Estado |
-|---|---|
-| `ffdn_tdoc_pretrained.pth` (537 MiB, base TDOC) | Se descarga desde **Sistema → Descargar pesos verificados**. Se verifica el SHA-256 `393e60d6…0d182`. |
-| `capa4_rtm_B_ffdn.pth` (modelo **afinado** Capa 4) | Instalado en esta laptop el 10-dic-2026. Viene del Drive del equipo (id `1_Sz_CqYBmxXPE3fhmL_3JxiVALvuyeyM`, privado: se baja con una cuenta que tenga acceso). SHA-256 `229e5213…f8ffff`. |
-| `calibracion_capa4.json`, `ficha_capa4.json` | Incluidos (de `capa4_v1`) |
-
-**Coeficientes JPEG reales.** El modelo se calibró con los coeficientes DCT leídos del archivo. `jpegio` no tiene versión para Windows, así que en Windows se usa `jpeglib`, que da los mismos coeficientes (lo comprueba una prueba). Sin ninguno de los dos, la DCT se recalcula y la puntuación cambia: en `prueba_01`, 0,881 recalculada frente a 0,906 real, lo que cruza el umbral de 0,895. Si `pip install jpeglib` falla al compilar, instale la rueda `jpeglib-1.0.2-cp38-abi3-win_amd64.whl` del repositorio del equipo (`capa4_compat/ruedas/`).
-
-Sin el checkpoint afinado, el sistema funciona con el **perfil base TDOC sin calibrar**. Ese estado se muestra en la interfaz y en los reportes, y el veredicto es solo orientativo.
-
-### Cómo obtener el modelo afinado
-
-El checkpoint no se puede reconstruir a partir de los documentos: solo describen cómo se entrenó. Hay dos caminos:
-
-1. **Pedirlo (recomendado).** Hay que solicitar a quien entrenó la Capa 4 el archivo `rtm_runs/capa4_rtm_B_ffdn.pth` de su Google Drive (carpeta de trabajo de la Capa 4), junto con el `calibracion.json` que se generó con ese mismo checkpoint. Lo ideal es que la calibración incluya `checkpoint_sha256`. Una vez compartidos con su cuenta, copie el checkpoint a `modelos/capa4_rtm_B_ffdn.pth` y, si la calibración es distinta, reemplace `modelos/calibracion_capa4.json`. Luego pulse **Sistema → Recargar**.
-2. **Reentrenarlo en esta laptop.** Necesita el dataset RTM completo (2,36 GB; el archivo `RealTextManipulation.zip.crdownload` que tiene está incompleto) y el cuaderno de entrenamiento `Capa4_RTM_FFDNoficial_*.ipynb`. Son 2 000 iteraciones y la RTX 5060 tiene 8 GB, así que conviene usar batch 2–4 con AMP. Después hay que recalibrar.
-
-## 5. Instalación con Docker (sistema completo)
-
-Requisitos: Docker Desktop con WSL 2 y soporte de GPU NVIDIA. El driver 582 ya lo incluye.
+Requiere Docker Desktop con WSL 2 y soporte de GPU NVIDIA.
 
 ```powershell
-Copy-Item .env.example .env   # edite las claves
+Copy-Item .env.example .env
 ```
 ```powershell
 docker compose up -d --build
@@ -170,15 +210,15 @@ Abra http://localhost:8000. Si no definió `FORENSEDOC_ADMIN_CLAVE`, la contrase
 docker compose exec app cat /datos/CREDENCIALES_INICIALES.txt
 ```
 
-Para equipos sin GPU NVIDIA:
+Sin GPU NVIDIA:
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.cpu.yml up -d --build
 ```
 
-Servicios: `db` (PostgreSQL 16) y `app` (FastAPI + interfaz + Capa 4). Los volúmenes son `pgdata`, `datos` (evidencias) y `./modelos`.
+Servicios: `db` (PostgreSQL 16) y `app` (FastAPI + interfaz + Capa 4). Volúmenes: `pgdata`, `datos` (evidencias) y `./modelos`.
 
-## 6. Instalación nativa en Windows (sin Docker)
+### En Windows, sin Docker
 
 ```powershell
 winget install -e --id Python.Python.3.11
@@ -190,9 +230,52 @@ powershell -ExecutionPolicy Bypass -File scripts\instalar_windows.ps1
 powershell -ExecutionPolicy Bypass -File scripts\iniciar_windows.ps1
 ```
 
-Esta modalidad usa SQLite en `datos\forensedoc.db`. La contraseña inicial queda en `datos\CREDENCIALES_INICIALES.txt`.
+Usa SQLite en `datos\forensedoc.db`. La contraseña inicial queda en `datos\CREDENCIALES_INICIALES.txt`.
 
-## 7. Pruebas y calidad
+**Lectura OCR.** `rapidocr_onnxruntime` se instala sin dependencias, porque pide `opencv-python`, que choca con `opencv-python-headless`:
+
+```powershell
+.venv\Scripts\python.exe -m pip install --no-deps rapidocr_onnxruntime==1.4.4
+```
+
+**Lectura con Claude** (opcional). Se activa iniciando sesión una vez y reiniciando el servidor:
+
+```powershell
+ant auth login
+```
+
+También puede usarse la variable `ANTHROPIC_API_KEY`. Sin credenciales, el panel la muestra como «No disponible» y el resto del sistema funciona igual. Cada lectura consume unos 3–5 mil tokens de entrada y 2 mil de salida.
+
+**Datos de demostración.** Carga reclamos con boletas sintéticas a través del portal:
+
+```powershell
+.venv\Scripts\python.exe scripts\demo_reclamos.py --url http://127.0.0.1:8000 -n 12
+```
+
+---
+
+## 6. Configuración
+
+| Variable | Uso | Valor por defecto |
+|---|---|---|
+| `FORENSEDOC_UMBRAL_DOCUMENTAL` | Umbral operativo de la Capa 6 (vacío = calibrado) | `0.849` |
+| `FORENSEDOC_DISPOSITIVO` | `auto`, `cuda` o `cpu` | `auto` |
+| `FORENSEDOC_DB_URL` | Base de datos | SQLite en `datos/` |
+| `FORENSEDOC_SECRETO` | Clave de firma de los tokens | generada en `datos/` |
+| `FORENSEDOC_ADMIN_USUARIO` / `FORENSEDOC_ADMIN_CLAVE` | Administrador inicial | `admin` / temporal |
+| `FORENSEDOC_MAX_SUBIDA_MB` | Tamaño máximo del archivo | `25` |
+| `FORENSEDOC_TOKEN_HORAS`, `FORENSEDOC_MAX_INTENTOS`, `FORENSEDOC_BLOQUEO_MINUTOS` | Duración de la sesión y bloqueo por intentos | `8` h, `5`, `15` min |
+| `FORENSEDOC_PORTAL` | `0` desactiva el portal público | activo |
+| `FORENSEDOC_PLAZO_RECLAMO_DIAS` | Plazo de atención de reclamos | `15` |
+| `FORENSEDOC_OCR`, `FORENSEDOC_OCR_HILOS` | Lectura OCR | activa |
+| `FORENSEDOC_EMISOR_REGISTRO` | Registro simulado del emisor | `demo/registro_emisor.json` |
+| `FORENSEDOC_ASISTENTE_IA`, `FORENSEDOC_ASISTENTE_AUTO` | Lectura con Claude y su modo automático | activas |
+| `FORENSEDOC_ASISTENTE_MODELO`, `FORENSEDOC_ASISTENTE_ESFUERZO` | Modelo y esfuerzo de Claude | `claude-opus-5-5`, `medium` |
+| `FORENSEDOC_INSTITUCION`, `FORENSEDOC_ZONA_HORARIA` | Encabezado de informes y hora local | UNMSM, `America/Lima` |
+
+---
+
+## 7. Pruebas
 
 ```powershell
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -204,48 +287,56 @@ Esta modalidad usa SQLite en `datos\forensedoc.db`. La contraseña inicial queda
 .venv\Scripts\python -m ruff check .
 ```
 
-* `tests/capa4/test_regresion.py`: regresión de la Capa 4. Cinco boletas de demostración deben dar la misma decisión, doc_score ±0,01 y las mismas regiones que la referencia guardada. Necesita los pesos; sin ellos se omite.
-* `tests/capa4/test_contrato.py`: contrato de la Capa 4. Las entradas inválidas devuelven `decision: ERROR` con su código (`ERROR_ENTRADA` / `ERROR_MODELO`) y una salida real cumple exactamente el esquema publicado.
-* `tests/test_sistema.py`: el sistema completo con una Capa 4 simulada: login, permisos, análisis con máscara, validación por otra persona, reclamos, informes y lectura con IA simulada. Nunca llama a la API real de Anthropic.
+| Prueba | Capa | Qué comprueba |
+|---|---|---|
+| `tests/capa4/test_regresion.py` | 4 | Cinco boletas de demostración dan la misma decisión, `doc_score` ±0,01, las mismas regiones y las mismas marcas de captura que la referencia (requiere los pesos). |
+| `tests/capa4/test_contrato.py` | 4 | Entradas inválidas (no JPEG, hash erróneo o ausente, imagen de 320 px, base64 inválido) dan `ERROR` con su código y el mismo esquema; `canal_mensajeria`; umbral operativo; una salida real cumple el esquema. |
+| `tests/test_sistema.py` | 2, 3, 5, 6 | Sistema completo con la Capa 4 simulada: JPEG entregado byte a byte, reducción con hash recalculado, revisión de origen, categorías, login, permisos, validación por otra persona, reclamos, informes y lectura con IA simulada (nunca llama a la API real). |
+| `tests/test_capas.py` | Transversal | Todo archivo fuente declara su capa y `docs/CAPAS.md` está al día. |
 
-## 8. Estructura (por capas)
+La aceptación completa de la Capa 4 sobre CP-RTM se ejecuta en Colab con `Pruebas_capa4_v1.ipynb`, que descarga el conjunto automáticamente.
+
+---
+
+## 8. Estructura del repositorio
 
 ```
-capa4/                      Capa 4 · núcleo de análisis (paquete independiente)
-  paso1_entrada.py            1 · validar bytes, SHA-256, límites (25 MB, 4 000 px, mínimo 321 px)
-  paso2_decodificacion.py     2 · RGB, DCT real (jpegio/jpeglib), tabla QT
-  modulo1_captura.py          3 · módulo 1: nitidez, ruido, calidad -> captura_degradada
-  modulo3_detector.py         4 · módulo 3: FFDN oficial + afinado, ventanas, reintento sin memoria
-  paso5_regiones.py           5 · máscara y componentes conexas
-  modulo2_contexto.py         6 · módulo 2: contexto tardío (rescore / filter / none)
-  modulo4_veredicto.py        7 · módulo 4: doc_score de la red, REVISAR / SIN_EVIDENCIA, HUMANA
-  pipeline.py                 clase Capa4: orquesta 1-7 y registra cada petición
-  config.py · contrato.py     parámetros (fijos, calibrados, configurables) y JSON de entrada/salida
-  errores.py · evidencia.py   ERROR_ENTRADA / ERROR_MODELO; figuras y métricas con máscara
-  api.py                      servicio HTTP independiente (POST /analizar, GET /salud, GET /version)
-  vendor/                     código oficial de la red (TDOC), verificado por SHA-256
+capa4/                       Capa 4 · análisis (paquete independiente)
+  paso1_entrada.py             paso 1 · SHA-256 obligatorio, límites de tamaño
+  paso2_decodificacion.py      paso 2 · RGB, DCT real, tabla de cuantización
+  modulo1_captura.py           paso 3 · módulo 1 · captura y canal de mensajería
+  modulo3_detector.py          paso 4 · módulo 3 · red FFDN por ventanas
+  paso5_regiones.py            paso 5 · máscara y regiones
+  modulo2_contexto.py          paso 6 · módulo 2 · contexto tardío
+  modulo4_veredicto.py         paso 7 · módulo 4 · veredicto calibrado
+  pipeline.py                  orquesta los siete pasos
+  config.py · contrato.py      parámetros y contrato JSON
+  evidencia.py · inspeccion.py figuras y niveles internos para el informe
+  api.py                       servicio HTTP independiente
+  vendor/                      código oficial de la red (TDOC)
 backend/app/
-  capa2_ingesta/              recepción de archivos, cola y su consumidor (recorre las capas en orden)
-  capa3_preproceso/           formato y tamaño, declarados en `preproceso`
-  capa4_enlace.py             una instancia de la Capa 4 por proceso; descarga de pesos
-  capa5_persistencia/         base de datos, migraciones, almacén de archivos, registro del veredicto
-  capa6_presentacion/         interpretación, ayuda al revisor, lectura (OCR) y Claude, informes, reclamos
-  routers/                    API HTTP (delgada)
-  transversal/                contraseñas, tokens, permisos, auditoría, datos iniciales
-frontend/                   interfaz (HTML + CSS + JS sin dependencias)
-modelos/                    calibraciones, fichas y pesos (.pth, no versionados)
-datos/                      base SQLite, evidencias por expediente, secreto de firma
-docs/                       ARQUITECTURA.md (trazabilidad), CAPAS.md (archivo → capa) y muestras de informes
-scripts/                    instalación/arranque Windows, entrypoint Docker, reclamos de demostración
-tests/                      pruebas del sistema y de la Capa 4 (regresión y contrato)
+  capa2_ingesta/               Capa 2 · recepción y cola
+  capa3_preproceso/            Capa 3 · preproceso y revisión de origen
+  capa4_enlace.py              Capa 4 · enlace con la aplicación
+  capa5_persistencia/          Capa 5 · base de datos, almacén y veredictos
+  capa6_presentacion/          Capa 6 · interpretación, revisor, OCR, IA, informes, reclamos
+  routers/                     API HTTP (cada endpoint marcado con su capa)
+  transversal/                 seguridad, permisos y auditoría
+frontend/                    Capa 6 · interfaz web (HTML, CSS y JS sin dependencias)
+modelos/                     calibración, ficha y pesos del modelo
+demo/                        boletas de demostración y registro simulado del emisor
+docs/                        CAPAS.md, ARQUITECTURA.md, informes del proyecto y muestras
+scripts/                     instalación, arranque, mapa de capas y datos de demostración
+tests/                       pruebas por capa
 ```
 
-**Servicio independiente de la Capa 4** (para integrarla con otro sistema; ForenseDOC no lo necesita):
+---
 
-```powershell
-.venv\Scripts\python -m uvicorn capa4.api:app --host 127.0.0.1 --port 8000
-```
+## 9. Documentación
 
-Carga una segunda copia de la red (unos 2,5 GB de GPU) y no tiene autenticación, así que debe escuchar solo en `127.0.0.1`.
+* **[docs/CAPAS.md](docs/CAPAS.md):** a qué capa pertenece cada archivo y cada tramo del código que cruza capas. Lo genera `scripts/mapa_capas.py`.
+* **[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md):** relación entre los documentos de diseño (especificación operativa de la Capa 4, arquitectura e interfaces, informe técnico) y los archivos que los implementan.
+* **docs/Informe_Arquitectura_e_Interfaces_ForenseDOC** y **docs/Informe_Tecnologias_ForenseDOC** (Word y PDF).
+* **docs/muestras/:** ejemplo del informe de un reclamo.
 
-Licencias: código TDOC/FFDN y ConvNeXt V2 bajo sus licencias (`LICENCIA_*.txt`).
+Licencias: el código de TDOC/FFDN y ConvNeXt V2 se distribuye bajo sus licencias (`LICENCIA_TDOC.txt`, `LICENCIA_ConvNeXtV2.txt`).
